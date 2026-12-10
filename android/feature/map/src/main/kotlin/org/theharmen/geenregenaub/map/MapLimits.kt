@@ -23,7 +23,8 @@ internal object MapLimits {
     private val north = WindParticleView.mercY(MapArea.NORTH)
     private val south = WindParticleView.mercY(MapArea.SOUTH)
 
-    fun apply(map: MapLibreMap, view: MapView) {
+    /** Sets the limits for [zoom] (default: the map's current zoom, e.g. while it moves). */
+    fun apply(map: MapLibreMap, view: MapView, zoom: Double? = null) {
         val density = view.resources.displayMetrics.density
         val w = view.width / density
         val h = view.height / density
@@ -31,8 +32,7 @@ internal object MapLimits {
         // The zoom at which the area just covers the screen in both directions.
         val cover = log2(max(w / (east - west), h / (south - north)) / WORLD_DP)
         if (kotlin.math.abs(map.minZoomLevel - cover) > 1e-3) map.setMinZoomPreference(cover)
-        val zoom = max(map.cameraPosition.zoom, cover)
-        val world = WORLD_DP * 2.0.pow(zoom)
+        val world = WORLD_DP * 2.0.pow(max(zoom ?: map.cameraPosition.zoom, cover))
         val halfW = w / 2 / world
         val halfH = h / 2 / world
         val (lonMin, lonMax) = range(west + halfW, east - halfW)

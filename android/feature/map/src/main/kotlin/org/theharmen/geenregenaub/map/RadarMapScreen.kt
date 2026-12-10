@@ -360,10 +360,14 @@ internal fun RadarMap(
     LaunchedEffect(mapView, place) {
         if (centred) return@LaunchedEffect
         mapView.getMapAsync { map ->
+            val zoom = if (place != null) (if (interactive) 8.0 else 7.4) else 6.4
             val position = CameraPosition.Builder()
                 .target(if (place != null) LatLng(place.lat, place.lon) else LatLng(52.2, 5.3))
-                .zoom(if (place != null) (if (interactive) 8.0 else 7.4) else 6.4)
+                .zoom(zoom)
                 .build()
+            // Widen the area's limits for the new zoom first: limits left from the zoomed-out start
+            // would pull the place to the middle of the area instead of centring it.
+            if (interactive) MapLimits.apply(map, mapView, zoom)
             map.moveCamera(CameraUpdateFactory.newCameraPosition(position))
         }
         if (place != null) centred = true
