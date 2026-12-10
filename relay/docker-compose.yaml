@@ -5,7 +5,10 @@
 services:
   relay:
     image: ghcr.io/hjsielcken/geenregen-relay:latest
-    build: .
+    # A local build starts from the repository root: the image includes the web app (../web),
+    # which shares the app's Kotlin.
+    build:
+      context: ..
     pull_policy: missing
     container_name: geenregen-relay
     restart: unless-stopped

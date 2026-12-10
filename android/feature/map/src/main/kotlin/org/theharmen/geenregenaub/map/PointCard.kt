@@ -46,6 +46,7 @@ import org.theharmen.geenregenaub.domain.Headline
 import org.theharmen.geenregenaub.domain.Verdict
 import org.theharmen.geenregenaub.domain.VerdictText
 import org.theharmen.geenregenaub.domain.WeatherForecast
+import org.theharmen.geenregenaub.domain.dutch
 import org.theharmen.geenregenaub.domain.formatTemperature
 import org.theharmen.geenregenaub.domain.remainingAt
 import org.theharmen.geenregenaub.domain.verdict

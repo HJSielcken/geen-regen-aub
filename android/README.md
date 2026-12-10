@@ -8,7 +8,7 @@ Kotlin, Jetpack Compose with Material 3 (dynamic colour), a Glance home-screen w
 | Module | Contents |
 | --- | --- |
 | `:app` | Activity, application class, schedules the background job |
-| `:core:domain` | Pure Kotlin: forecast model, intensity bands, Dutch verdict text (unit tested) |
+| `:core:domain` | Kotlin Multiplatform: forecast model, intensity bands, Dutch verdict text (unit tested). `commonMain` is shared with the web app (`../web`, through `:web-bridge`); `jvmMain` holds what still uses `java.time` |
 | `:core:data` | Relay client, DataStore forecast cache, coarse location, place search (PDOK); entry point `GeenRegenData` |
 | `:core:ui` | Theme and colours |
 | `:feature:home` | Home screen: verdict, 2-hour rain graph, place picker |

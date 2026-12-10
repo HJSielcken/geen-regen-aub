@@ -1,0 +1,18 @@
+# The relay + web image (Dockerfile) is built from the repository root: leave out what it doesn't use.
+**/.git
+**/.gradle
+**/build
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.venv
+**/local.properties
+web/dist
+relay/.env
+relay/tests
+android/app
+android/feature
+android/widget
+android/core/data
+android/core/ui

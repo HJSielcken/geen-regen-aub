@@ -89,6 +89,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
+import kotlin.time.toJavaInstant
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 private const val RADAR_SOURCE = "radar"
@@ -611,8 +612,8 @@ private fun Controls(
 @Composable
 private fun SyncedGraph(forecast: RainForecast, frameTime: Instant, onSelectTime: (Instant?) -> Unit) {
     val upcoming = forecast.remainingAt(Instant.now()) ?: return
-    val stepSeconds = upcoming.step.seconds.coerceAtLeast(1)
-    val offset = Duration.between(upcoming.issuedAt, frameTime).seconds
+    val stepSeconds = upcoming.step.inWholeSeconds.coerceAtLeast(1)
+    val offset = Duration.between(upcoming.issuedAt.toJavaInstant(), frameTime).seconds
     val index = ((offset + stepSeconds / 2).floorDiv(stepSeconds)).toInt().takeIf { offset >= 0 && it in upcoming.intensities.indices }
     Spacer(Modifier.height(8.dp))
     RainGraph(
@@ -621,7 +622,7 @@ private fun SyncedGraph(forecast: RainForecast, frameTime: Instant, onSelectTime
         summary = stringResource(R.string.map_graph_description),
         graphHeight = 96.dp,
         selectedIndex = index,
-        onSelect = { i -> onSelectTime(i?.let(upcoming::timeOf)) },
+        onSelect = { i -> onSelectTime(i?.let { upcoming.timeOf(it).toJavaInstant() }) },
         modifier = Modifier.fillMaxWidth(),
     )
 }

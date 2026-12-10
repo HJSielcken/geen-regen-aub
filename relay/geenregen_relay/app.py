@@ -12,13 +12,15 @@ import math
 from contextlib import asynccontextmanager
 from datetime import UTC
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.middleware.gzip import GZipMiddleware
 
 from .config import Settings
 from .forecast import KNMI_ATTRIBUTION, ForecastService, NoForecast
 from .frames import RAIN_COLORS, THRESHOLDS, TYPE_COLORS
 from .precip import NAMES
+from .web import COOKIE as WEB_COOKIE
+from .web import WebAuth, mount_web_app, web_router
 from .wind import OpenMeteoWind, WindError, WindService
 from .wind import body as wind_body
 
@@ -53,9 +55,18 @@ def create_app(
     # The JSON answers shrink to about a fifth; the app's HTTP client unpacks them transparently.
     app.add_middleware(GZipMiddleware, minimum_size=1000)
 
-    def require_secret(key: str | None = Header(default=None, alias=SECRET_HEADER)) -> None:
+    web_auth = WebAuth(settings)
+    app.include_router(web_router(web_auth))
+
+    def require_secret(
+        key: str | None = Header(default=None, alias=SECRET_HEADER),
+        web_cookie: str | None = Cookie(default=None, alias=WEB_COOKIE),
+    ) -> None:
         if not settings.shared_secret:
             raise HTTPException(status_code=503, detail="RELAY_SHARED_SECRET is not configured")
+        # The web app signs in with a password instead (web.py).
+        if key is None and web_auth.is_signed_in(web_cookie):
+            return
         if key is None or not hmac.compare_digest(key.encode(), settings.shared_secret.encode()):
             raise HTTPException(status_code=401, detail="Missing or wrong key")
 
@@ -130,6 +141,8 @@ def create_app(
         response.headers["Cache-Control"] = "max-age=600"
         return wind_body(grid, wind.now())
 
+    # Last, so the routes above come first.
+    mount_web_app(app, web_auth, settings.web_dir)
     return app
 
 

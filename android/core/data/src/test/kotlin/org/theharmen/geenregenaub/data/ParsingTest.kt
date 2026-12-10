@@ -1,5 +1,7 @@
 package org.theharmen.geenregenaub.data
 
+import kotlin.time.toJavaDuration
+import kotlin.time.toJavaInstant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -33,8 +35,8 @@ class ParsingTest {
     fun `parses the relay contract`() {
         val response = RainResponseJson.parse(relayBody(extra = ""","new_field":{"x":1}"""))
         val forecast = response.forecast
-        assertEquals(Instant.parse("2026-11-02T21:00:00Z"), forecast.issuedAt)
-        assertEquals(Duration.ofMinutes(5), forecast.step)
+        assertEquals(Instant.parse("2026-11-02T21:00:00Z"), forecast.issuedAt.toJavaInstant())
+        assertEquals(Duration.ofMinutes(5), forecast.step.toJavaDuration())
         assertEquals(25, forecast.intensities.size)
         assertEquals(1.8, forecast.intensities[3], 0.0)
         assertEquals(ForecastSource.KNMI, forecast.source)
