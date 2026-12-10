@@ -36,5 +36,4 @@
     <string name="map_wind_loading">Wind laden…</string>
     <string name="map_wind_error">De wind is nu niet te laden.</string>
     <string name="map_wind_kmh">%1$d km/u</string>
-    <string name="map_wind_hour">Tijdstip van de windkaart</string>
 </resources>

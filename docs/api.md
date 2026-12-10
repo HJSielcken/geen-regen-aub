@@ -172,7 +172,7 @@ The wind forecast on a regular grid, for the animated wind map. The relay asks O
   "interval_minutes": 60,
   "unit": "m/s",
   "frames": [
-    { "time": "2026-12-10T17:00:00Z", "u": [7.1, 6.9], "v": [7.1, 7.4] }
+    { "time": "2026-12-10T17:00:00Z", "u": [7.1, 6.9], "v": [7.1, 7.4], "gust": [16.2, 15.8] }
   ],
   "attribution": "Weather data: Open-Meteo.com, CC BY 4.0"
 }
@@ -183,7 +183,8 @@ The wind forecast on a regular grid, for the animated wind map. The relay asks O
   south, and west to east within a row: index `row * nx + col` is at
   `north - row * step`, `west + col * step`.
 - `u` is the eastward and `v` the northward wind in m/s (so a south-westerly wind has both
-  positive), 10 m above the ground, rounded to 0.1.
+  positive), 10 m above the ground, rounded to 0.1. `gust` (added later, may be missing) holds the
+  strongest gusts in m/s at the same points.
 - `frames` are hourly, from the current hour up to a day ahead, oldest first.
 - `Cache-Control: max-age=600`. 503 when Open-Meteo has not answered and nothing younger than
   12 hours is cached.

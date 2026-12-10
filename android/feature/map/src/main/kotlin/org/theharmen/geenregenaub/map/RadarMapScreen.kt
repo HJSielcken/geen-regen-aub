@@ -30,7 +30,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -91,7 +90,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlin.math.roundToInt
 import kotlin.time.toJavaInstant
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
@@ -492,7 +490,7 @@ private fun LayerSwitch(layer: MapLayer, onSelect: (MapLayer) -> Unit, modifier:
 @Composable
 private fun WindControls(
     state: RadarMapState,
-    onSelectHour: (Int) -> Unit,
+    onSelectHour: (Int?) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier,
 ) {
@@ -514,41 +512,23 @@ private fun WindControls(
                     Text(stringResource(R.string.map_wind_loading), style = MaterialTheme.typography.bodyLarge)
                 }
                 else -> {
-                    val index = state.windIndex.coerceIn(0, wind.frames.lastIndex)
-                    val time = wind.frames[index].time
-                    Text(
-                        windHourLabel(time),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (wind.frames.size > 1) {
-                        val hourDescription = stringResource(R.string.map_wind_hour)
-                        Slider(
-                            value = index.toFloat(),
-                            onValueChange = { onSelectHour(it.roundToInt()) },
-                            valueRange = 0f..wind.frames.lastIndex.toFloat(),
-                            steps = (wind.frames.size - 2).coerceAtLeast(0),
-                            modifier = Modifier.semantics {
-                                contentDescription = hourDescription
-                            },
-                        )
+                    // The wind at the home screen's place, from the map's own grid; De Bilt outside it.
+                    val place = state.place
+                    val hours = remember(wind, place?.lat, place?.lon) {
+                        place?.let { wind.timelineAt(it.lat, it.lon) }?.takeIf { it.isNotEmpty() }
+                            ?: wind.timelineAt(52.10, 5.18)
                     }
-                    WindLegend()
+                    WindTimelineCard(
+                        hours = hours,
+                        selected = state.windIndex,
+                        onSelect = onSelectHour,
+                        legend = { WindLegend() },
+                    )
                 }
             }
         }
     }
 }
-
-/** "Nu" for the current hour, else e.g. "do 18:00". */
-@Composable
-private fun windHourLabel(time: Instant): String {
-    val now = Instant.now()
-    if (kotlin.math.abs(Duration.between(time, now).toMinutes()) < 30) return stringResource(R.string.map_now)
-    return windHour.format(time.atZone(ZoneId.systemDefault()))
-}
-
-private val windHour = DateTimeFormatter.ofPattern("EEE HH:mm", java.util.Locale.forLanguageTag("nl-NL"))
 
 /** The speed colours, labelled in km/h. */
 @Composable

@@ -12,7 +12,7 @@ import logging
 import math
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -61,6 +61,8 @@ class WindGrid:
     # Per time: u and v, row by row from north to south, west to east.
     u: list[list[float]]
     v: list[list[float]]
+    # Per time: gusts in m/s, same order; empty when Open-Meteo sent none.
+    gust: list[list[float]] = field(default_factory=list)
 
 
 class OpenMeteoWind:
@@ -73,7 +75,7 @@ class OpenMeteoWind:
         params = {
             "latitude": ",".join(f"{lat:g}" for lat, _ in points),
             "longitude": ",".join(f"{lon:g}" for _, lon in points),
-            "hourly": "wind_speed_10m,wind_direction_10m",
+            "hourly": "wind_speed_10m,wind_direction_10m,wind_gusts_10m",
             "wind_speed_unit": "ms",
             "forecast_hours": HOURS,
             "timezone": "GMT",
@@ -97,6 +99,7 @@ class OpenMeteoWind:
             times = [datetime.fromtimestamp(t, UTC) for t in body[0]["hourly"]["time"]][:HOURS]
             us = [[0.0] * len(points) for _ in times]
             vs = [[0.0] * len(points) for _ in times]
+            gs = [[0.0] * len(points) for _ in times]
             for p, location in enumerate(body):
                 hourly = location["hourly"]
                 for i, (s, d) in enumerate(zip(hourly["wind_speed_10m"], hourly["wind_direction_10m"], strict=True)):
@@ -106,11 +109,14 @@ class OpenMeteoWind:
                         continue
                     u, v = to_uv(float(s), float(d))
                     us[i][p], vs[i][p] = round(u, 1), round(v, 1)
+                for i, g in enumerate(hourly.get("wind_gusts_10m") or []):
+                    if i < len(times) and g is not None:
+                        gs[i][p] = round(float(g), 1)
         except (KeyError, TypeError, ValueError, IndexError) as error:
             raise WindError(f"Unexpected Open-Meteo wind answer: {error}") from error
         if not times:
             raise WindError("Open-Meteo returned no wind values")
-        return WindGrid(fetched_at=now, times=times, nx=nx, ny=ny, u=us, v=vs)
+        return WindGrid(fetched_at=now, times=times, nx=nx, ny=ny, u=us, v=vs, gust=gs)
 
 
 class WindService:
@@ -156,9 +162,16 @@ def body(grid: WindGrid, now: datetime) -> dict:
         "ny": grid.ny,
         "interval_minutes": 60,
         "unit": "m/s",
-        "frames": [{"time": _iso(grid.times[i]), "u": grid.u[i], "v": grid.v[i]} for i in keep],
+        "frames": [_frame(grid, i) for i in keep],
         "attribution": ATTRIBUTION,
     }
+
+
+def _frame(grid: WindGrid, i: int) -> dict:
+    frame = {"time": _iso(grid.times[i]), "u": grid.u[i], "v": grid.v[i]}
+    if grid.gust:
+        frame["gust"] = grid.gust[i]
+    return frame
 
 
 def _iso(t: datetime) -> str:

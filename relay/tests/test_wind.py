@@ -31,7 +31,14 @@ class FakeOpenMeteoWind:
         lats = form["latitude"].split(",")
         hours = int(form["forecast_hours"])
         times = [int((HOUR0 + timedelta(hours=h)).timestamp()) for h in range(hours)]
-        location = {"hourly": {"time": times, "wind_speed_10m": [10.0] * hours, "wind_direction_10m": [225] * hours}}
+        location = {
+            "hourly": {
+                "time": times,
+                "wind_speed_10m": [10.0] * hours,
+                "wind_direction_10m": [225] * hours,
+                "wind_gusts_10m": [16.0] * hours,
+            }
+        }
         return httpx.Response(200, json=[location] * len(lats))
 
     def source(self) -> OpenMeteoWind:
@@ -91,6 +98,7 @@ def test_body_starts_at_the_current_hour():
     answer = body(grid, NOW + timedelta(hours=2, minutes=5))
     assert answer["frames"][0]["time"] == "2026-12-10T19:00:00Z"
     assert len(answer["frames"][0]["u"]) == answer["nx"] * answer["ny"]
+    assert answer["frames"][0]["gust"][0] == 16.0
     assert answer["bounds"] == {"north": 57.0, "south": 48.0, "east": 13.0, "west": -2.0}
     assert "Open-Meteo" in answer["attribution"]
     json.dumps(answer)
