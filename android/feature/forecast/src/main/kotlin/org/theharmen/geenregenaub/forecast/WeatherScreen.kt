@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -27,12 +25,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,7 +38,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -51,7 +46,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -90,7 +84,6 @@ internal fun WeatherContent(
     modifier: Modifier = Modifier,
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
-    var showLicence by remember { mutableStateOf(false) }
     val weather = state.weather
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (weather != null) {
@@ -105,11 +98,9 @@ internal fun WeatherContent(
         }
         // The rain side has its own location errors; only say something when the weather alone failed.
         state.failure?.takeIf { it != FailureReason.NO_LOCATION }?.let { ErrorCard(onRefresh) }
-        if (weather != null || state.failure != null) {
-            Footer(weather, zone, onShowLicence = { showLicence = true })
-        }
+        // The sources and licences are in the settings, under Over en bronnen.
+        if (weather != null) Footer(weather, zone)
     }
-    if (showLicence) LicenceDialog(onDismiss = { showLicence = false })
 }
 
 @Composable
@@ -416,40 +407,11 @@ private fun ErrorCard(onRetry: () -> Unit) {
 }
 
 @Composable
-private fun Footer(weather: CachedWeather?, zone: ZoneId, onShowLicence: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-        val small = MaterialTheme.typography.bodySmall
-        val color = MaterialTheme.colorScheme.onSurfaceVariant
-        if (weather != null) {
-            Text(stringResource(R.string.weather_updated, WeatherFormat.time(weather.fetchedAt, zone)), style = small, color = color)
-        }
-        Text(CachedWeather.ATTRIBUTION, style = small, color = color)
-        if (weather?.airQuality != null) Text(CachedWeather.AIR_ATTRIBUTION, style = small, color = color)
-        Text(
-            text = stringResource(R.string.weather_icons_credit),
-            style = small,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.clickable(onClick = onShowLicence),
-        )
-    }
-}
-
-@Composable
-private fun LicenceDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val text = remember {
-        context.resources.openRawResource(R.raw.meteocons_license).bufferedReader().use { it.readText() }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.weather_close)) } },
-        title = { Text(stringResource(R.string.weather_licence_title)) },
-        text = {
-            LazyColumn {
-                item { Text("https://github.com/basmilius/weather-icons", style = MaterialTheme.typography.bodySmall) }
-                item { Spacer(Modifier.height(8.dp)) }
-                item { Text(text, style = MaterialTheme.typography.bodySmall, fontSize = 11.sp) }
-            }
-        },
+private fun Footer(weather: CachedWeather, zone: ZoneId) {
+    Text(
+        stringResource(R.string.weather_updated, WeatherFormat.time(weather.fetchedAt, zone)),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 8.dp),
     )
 }

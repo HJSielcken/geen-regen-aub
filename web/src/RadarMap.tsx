@@ -13,8 +13,6 @@ import { WindField, WindParticles, windCss, windPicture } from './wind';
 // OpenFreeMap's worldwide vector style (OpenStreetMap data), as in the app (BaseMap.kt).
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const FRAME_MS = 600;
-const ATTRIBUTION = 'Radardata: KNMI, CC BY 4.0 · Kaart: OpenFreeMap © OpenMapTiles, data © OpenStreetMap';
-const WIND_ATTRIBUTION = 'Winddata: Open-Meteo.com, CC BY 4.0 · Kaart: OpenFreeMap © OpenMapTiles, data © OpenStreetMap';
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -297,18 +295,13 @@ export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
       <div class="map-sheet">
         {layer === 'wind' ? (
           <WindControls data={windData} failed={windFailed} index={windIndex} onIndex={setWindIndex} />
-        ) : (
-          <>
-            {failed ? (
-              <p class="map-message">De radarbeelden zijn nu niet te laden.</p>
-            ) : !data ? (
-              <p class="map-message">Radarbeelden laden…</p>
-            ) : graph ? (
-              <RainGraph {...graph} height={96} legendMark selected={graphIndex} onSelect={selectGraph} />
-            ) : null}
-            <p class="attribution">{ATTRIBUTION}</p>
-          </>
-        )}
+        ) : failed ? (
+          <p class="map-message">De radarbeelden zijn nu niet te laden.</p>
+        ) : !data ? (
+          <p class="map-message">Radarbeelden laden…</p>
+        ) : graph ? (
+          <RainGraph {...graph} height={96} legendMark selected={graphIndex} onSelect={selectGraph} />
+        ) : null}
       </div>
     </div>
   );
@@ -320,12 +313,7 @@ const LEGEND_KMH = [0, 25, 50, 75, 100];
 function WindControls(props: { data: WindResponse | null; failed: boolean; index: number; onIndex: (i: number) => void }) {
   const { data, failed, index, onIndex } = props;
   if (!data) {
-    return (
-      <>
-        <p class="map-message">{failed ? 'De wind is nu niet te laden.' : 'Wind laden…'}</p>
-        <p class="attribution">{WIND_ATTRIBUTION}</p>
-      </>
-    );
+    return <p class="map-message">{failed ? 'De wind is nu niet te laden.' : 'Wind laden…'}</p>;
   }
   const i = Math.min(index, data.frames.length - 1);
   const time = Date.parse(data.frames[i].time);
@@ -354,7 +342,6 @@ function WindControls(props: { data: WindResponse | null; failed: boolean; index
           </span>
         ))}
       </div>
-      <p class="attribution">{WIND_ATTRIBUTION}</p>
     </>
   );
 }

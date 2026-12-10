@@ -31,6 +31,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,6 +48,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.theharmen.geenregenaub.domain.AlertSettings
 import org.theharmen.geenregenaub.domain.Intensity
 import org.theharmen.geenregenaub.ui.theme.AppearancePreferences
@@ -193,6 +197,8 @@ fun SettingsScreen(
             AppearanceSection()
 
             WidgetSection()
+
+            SourcesSection()
 
             Spacer(Modifier.height(24.dp))
         }
@@ -358,6 +364,58 @@ private fun intensityLabel(intensity: Intensity): Int = when (intensity) {
     Intensity.LIGHT -> R.string.settings_intensity_light
     Intensity.MODERATE -> R.string.settings_intensity_moderate
     Intensity.HEAVY -> R.string.settings_intensity_heavy
+}
+
+/**
+ * Where the data, maps and icons come from. Their licences ask for credit, so it is all here, in one
+ * place, rather than under each card. The map keeps MapLibre's own (i) as well.
+ */
+@Composable
+private fun SourcesSection() {
+    var showLicence by remember { mutableStateOf(false) }
+    SectionCard(title = stringResource(R.string.settings_section_sources)) {
+        val small = MaterialTheme.typography.bodySmall
+        val muted = MaterialTheme.colorScheme.onSurfaceVariant
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SOURCES.forEach { Text(it, style = small, color = muted) }
+            Text(
+                text = stringResource(R.string.settings_sources_icons),
+                style = small,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable(onClick = { showLicence = true }),
+            )
+        }
+    }
+    if (showLicence) LicenceDialog(onDismiss = { showLicence = false })
+}
+
+/** The same lines, in the same order, as the web page's Over en bronnen (web/src/App.tsx). */
+private val SOURCES = listOf(
+    "Radardata: KNMI, CC BY 4.0",
+    "Weer- en winddata: Open-Meteo.com, CC BY 4.0",
+    "Luchtkwaliteit: Copernicus CAMS via Open-Meteo.com",
+    "Kaart: OpenFreeMap © OpenMapTiles, data © OpenStreetMap",
+    "Reservekaart en plaatsen: Kadaster / PDOK",
+)
+
+@Composable
+private fun LicenceDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val text = remember {
+        context.resources.openRawResource(R.raw.meteocons_license).bufferedReader().use { it.readText() }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_close)) } },
+        title = { Text(stringResource(R.string.settings_licence_title)) },
+        text = {
+            LazyColumn {
+                item { Text("https://github.com/basmilius/weather-icons", style = MaterialTheme.typography.bodySmall) }
+                item { Spacer(Modifier.height(8.dp)) }
+                item { Text(text, style = MaterialTheme.typography.bodySmall, fontSize = 11.sp) }
+            }
+        },
+    )
 }
 
 @Composable

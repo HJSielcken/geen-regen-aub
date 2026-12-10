@@ -246,11 +246,6 @@ internal fun HomeContent(
                 bottomContent()
 
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    text = forecast?.attribution ?: ForecastSource.KNMI.attribution,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }

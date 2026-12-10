@@ -523,12 +523,6 @@ private fun WindControls(
                     WindLegend()
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.map_wind_attribution),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -618,12 +612,6 @@ private fun Controls(
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.map_attribution),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
