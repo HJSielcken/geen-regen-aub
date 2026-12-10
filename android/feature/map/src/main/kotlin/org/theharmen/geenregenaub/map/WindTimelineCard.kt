@@ -62,9 +62,10 @@ private val hourClock = DateTimeFormatter.ofPattern("HH:mm")
 private val dayHour = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.forLanguageTag("nl-NL"))
 
 /**
- * The wind map's card: a compass and the numbers for the hour on show, and the wind at the place
- * for the next day as a graph. Pressing or sliding along the graph moves the map to that hour;
- * letting go returns to now after a moment. The "i" swaps the graph for the colour legend.
+ * The wind map's card: a compass with the speed and Beaufort for the hour on show, then, as on the
+ * rain card, a blue readout (time and gusts) above the wind at the place for the next day.
+ * Pressing or sliding along the graph moves the map to that hour; letting go returns to now after
+ * a moment. The "i" swaps the graph for the colour legend.
  */
 @Composable
 internal fun WindTimelineCard(
@@ -78,45 +79,37 @@ internal fun WindTimelineCard(
     val hour = hours[index]
     var legendOpen by remember { mutableStateOf(false) }
 
-    Box {
+    Box(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Compass(hour.directionDegrees, Modifier.size(68.dp))
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                val speed by animateFloatAsState(hour.speedKmh.toFloat(), tween(300), label = "speed")
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        speed.roundToInt().toString(),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        " km/u",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 4.dp),
-                    )
-                }
-                val degrees = hour.directionDegrees.roundToInt() % 360
-                Text(
-                    "${hourLabel(hour.time)} · uit het ${Wind.direction(hour.directionDegrees)} ($degrees°) · " +
-                        "${Wind.beaufort(hour.speedKmh)} Bft",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                hour.gustKmh?.let { gust ->
-                    Text(
-                        "windstoten ${gust.roundToInt()} km/u",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            Compass(hour.directionDegrees, Modifier.size(52.dp))
+            Spacer(Modifier.width(12.dp))
+            val speed by animateFloatAsState(hour.speedKmh.toFloat(), tween(300), label = "speed")
+            Text(
+                speed.roundToInt().toString(),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.alignByBaseline(),
+            )
+            Text(
+                " km/u · ${Wind.beaufort(hour.speedKmh)} Bft",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.alignByBaseline(),
+            )
         }
         LegendMark(onClick = { legendOpen = !legendOpen }, modifier = Modifier.align(Alignment.TopEnd))
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
+    // The rain graph's readout: the time on show and the gusts, in the same blue type.
+    Text(
+        readout(hour),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(Modifier.height(4.dp))
     Box {
         Column(Modifier.alpha(if (legendOpen) 0f else 1f)) {
             WindGraph(hours, index, onSelect)
@@ -130,6 +123,17 @@ internal fun WindTimelineCard(
             ) { legend() }
         }
     }
+}
+
+/** "09:00 · windstoten 34 km/u", or "Nu · ..." for the current hour. */
+private fun readout(hour: WindHour): String {
+    val now = Instant.now()
+    val time = if (kotlin.math.abs(Duration.between(hour.time, now).toMinutes()) < 30) {
+        "Nu"
+    } else {
+        hourClock.format(hour.time.atZone(ZoneId.systemDefault()))
+    }
+    return hour.gustKmh?.let { "$time · windstoten ${it.roundToInt()} km/u" } ?: time
 }
 
 /** "Nu" for the current hour, "07:00" later today, else "vr 07:00". */
@@ -198,6 +202,7 @@ private fun WindGraph(hours: List<WindHour>, selected: Int, onSelect: (Int?) -> 
     val top = WindTimeline.scaleTopKmh(hours.maxOf { max(it.speedKmh, it.gustKmh ?: 0.0) })
     val line = MaterialTheme.colorScheme.primary
     val guide = MaterialTheme.colorScheme.outlineVariant
+    val baseline = MaterialTheme.colorScheme.outline
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val surface = MaterialTheme.colorScheme.surfaceContainerLow
     val graphHeight = 96.dp
@@ -267,6 +272,7 @@ private fun WindGraph(hours: List<WindHour>, selected: Int, onSelect: (Int?) -> 
                 drawLine(line.copy(alpha = 0.5f), Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
                 drawCircle(line, 5.dp.toPx(), Offset(x, ys[selected]))
                 drawCircle(surface, 2.5.dp.toPx(), Offset(x, ys[selected]))
+                drawLine(baseline, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
             }
             Spacer(Modifier.height(6.dp))
             // Where the wind comes from, every 3 hours: small arrows pointing downwind.

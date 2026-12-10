@@ -35,10 +35,17 @@ function useWidth() {
   return [ref, width] as const;
 }
 
+/** "09:00 · windstoten 34 km/u", or "Nu · ..." for the current hour (readout in the app). */
+function readout(hour: WindHour): string {
+  const time = Math.abs(hour.time - Date.now()) < 30 * 60_000 ? 'Nu' : clock(hour.time);
+  return hour.gustKmh !== null ? `${time} · windstoten ${Math.round(hour.gustKmh)} km/u` : time;
+}
+
 /**
- * The wind map's card, as the app's WindTimelineCard: a compass and the numbers for the hour on show,
- * and the wind at the place for the next day as a graph. Press or slide along the graph to move the
- * map to that hour; let go and it returns to now after a moment. The "i" swaps in the colour legend.
+ * The wind map's card, as the app's WindTimelineCard: a compass with the speed and Beaufort, then, as
+ * on the rain card, a blue readout (time and gusts) above the wind at the place for the next day.
+ * Press or slide along the graph to move the map to that hour; let go and it returns to now after a
+ * moment. The "i" swaps in the colour legend.
  */
 export function WindCard(props: { hours: WindHour[]; selected: number; onSelect: (i: number | null) => void }) {
   const { hours, onSelect } = props;
@@ -46,21 +53,18 @@ export function WindCard(props: { hours: WindHour[]; selected: number; onSelect:
   if (hours.length === 0) return null;
   const sel = Math.max(0, Math.min(props.selected, hours.length - 1));
   const hour = hours[sel];
-  const degrees = Math.round(hour.directionDegrees) % 360;
   return (
     <div class="wt-card">
       <div class="wt-head">
         <Compass direction={hour.directionDegrees} />
-        <div class="wt-numbers" aria-live="polite">
-          <div class="wt-speed">
-            {Math.round(hour.speedKmh)} <span>km/u</span>
-          </div>
-          <div>
-            {hourLabel(hour.time)} · uit het {windDirection(hour.directionDegrees)} ({degrees}°) · {beaufort(hour.speedKmh)} Bft
-          </div>
-          {hour.gustKmh !== null && <div class="dim">windstoten {Math.round(hour.gustKmh)} km/u</div>}
+        <div class="wt-speed">
+          {Math.round(hour.speedKmh)} <span>km/u · {beaufort(hour.speedKmh)} Bft</span>
         </div>
         <LegendMark onClick={() => setLegendOpen(!legendOpen)} />
+      </div>
+      {/* The rain graph's readout: the time on show and the gusts, in the same blue type. */}
+      <div class="graph-readout wt-readout" aria-live="polite">
+        {readout(hour)}
       </div>
       <div class={legendOpen ? 'wt-body legend-shown' : 'wt-body'}>
         <WindGraph hours={hours} selected={sel} onSelect={onSelect} />
@@ -195,6 +199,7 @@ function WindGraph({ hours, selected, onSelect }: { hours: WindHour[]; selected:
             <path d={area} fill="url(#wind-colours)" opacity="0.8" />
             {gusts && <path class="wt-gusts" d={gusts} />}
             <path class="wt-line" d={line} />
+            <line class="baseline" x1="0" x2={W} y1={H} y2={H} />
             <g class="marker">
               <line x1={xs[selected]} x2={xs[selected]} y1="0" y2={H} />
               <circle cx={xs[selected]} cy={ys[selected]} r="5" />
