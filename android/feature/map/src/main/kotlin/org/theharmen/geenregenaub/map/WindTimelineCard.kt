@@ -246,16 +246,21 @@ private fun WindGraph(hours: List<WindHour>, selected: Int, onSelect: (Int?) -> 
                     lineTo(xs.first(), size.height)
                     close()
                 }
-                drawPath(area, Brush.verticalGradient(listOf(line.copy(alpha = 0.45f), line.copy(alpha = 0.04f))))
+                // The map's own speed colours, each at the height of its speed, as the rain graph does.
+                val stops = WindTimeline.graphStops(top)
+                    .map { (at, rgb) -> at to Color(0xFF000000.toInt() or rgb) }
+                    .toTypedArray()
+                val brush = Brush.verticalGradient(*stops, startY = 0f, endY = size.height)
+                drawPath(area, brush, alpha = 0.8f)
                 if (hours.all { it.gustKmh != null }) {
                     val gs = FloatArray(hours.size) { yOf(hours[it].gustKmh!!) }
                     drawPath(
                         smoothPath(xs, gs),
-                        line.copy(alpha = 0.55f),
+                        brush,
                         style = Stroke(1.4.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 5f)), cap = StrokeCap.Round),
                     )
                 }
-                drawPath(speedLine, line, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(speedLine, brush, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 val x = xs[selected]
                 drawLine(line.copy(alpha = 0.5f), Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
                 drawCircle(line, 5.dp.toPx(), Offset(x, ys[selected]))

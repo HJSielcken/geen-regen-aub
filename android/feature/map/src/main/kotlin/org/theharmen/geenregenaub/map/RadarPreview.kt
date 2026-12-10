@@ -45,7 +45,6 @@ fun RadarPreview(onOpen: () -> Unit, modifier: Modifier = Modifier, selectedTime
     val state by viewModel.state.collectAsStateWithLifecycle()
     if (state.unavailable) return
 
-    LaunchedEffect(state.isReady) { if (state.isReady) viewModel.autoplay() }
     LaunchedEffect(selectedTime, state.isReady) { if (state.isReady) viewModel.holdAt(selectedTime) }
 
     val openLabel = stringResource(R.string.map_preview_open)

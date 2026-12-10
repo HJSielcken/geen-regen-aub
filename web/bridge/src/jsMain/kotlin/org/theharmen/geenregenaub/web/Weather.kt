@@ -59,3 +59,10 @@ fun windDirectionFrom(u: Double, v: Double): Double = org.theharmen.geenregenaub
 /** The compass needle's next angle, turning from [current] to [target] the short way round. */
 @JsExport
 fun needleAngle(current: Double, target: Double): Double = org.theharmen.geenregenaub.domain.WindTimeline.needleAngle(current, target)
+
+/** The wind graph's colours from the map's scale, flattened: [fraction from top, 0xRRGGBB, ...], top first. */
+@JsExport
+fun windGraphStops(topKmh: Double): Array<Double> =
+    org.theharmen.geenregenaub.domain.WindTimeline.graphStops(topKmh)
+        .flatMap { (at, rgb) -> listOf(at.toDouble(), rgb.toDouble()) }
+        .toTypedArray()

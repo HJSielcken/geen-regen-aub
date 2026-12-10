@@ -1,6 +1,16 @@
-import { beaufort, needleAngle, smoothPath, windDirection, windGuideForces, windGuideKmh, windScaleMax, windScaleTopKmh } from 'bridge';
+import {
+  beaufort,
+  needleAngle,
+  smoothPath,
+  windDirection,
+  windGraphStops,
+  windGuideForces,
+  windGuideKmh,
+  windScaleMax,
+  windScaleTopKmh,
+} from 'bridge';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { clock, weekday } from './format';
+import { clock, hex, weekday } from './format';
 import { LegendMark } from './Legend';
 import { type WindHour, windCss } from './wind';
 
@@ -125,6 +135,9 @@ function WindGraph({ hours, selected, onSelect }: { hours: WindHour[]; selected:
   const area = `${line} L${xs[n - 1]} ${H} L0 ${H} Z`;
   const gusts = hours.every((h) => h.gustKmh !== null) ? smoothPath(xs, hours.map((h) => yOf(h.gustKmh!))) : null;
   const forces = windGuideForces();
+  const flat = windGraphStops(top);
+  const stops: [number, number][] = [];
+  for (let k = 0; k + 1 < flat.length; k += 2) stops.push([flat[k], flat[k + 1]]);
 
   const indexAt = (event: PointerEvent) => {
     const rect = (event.currentTarget as Element).getBoundingClientRect();
@@ -169,15 +182,17 @@ function WindGraph({ hours, selected, onSelect }: { hours: WindHour[]; selected:
             }}
           >
             <defs>
-              <linearGradient id="wind-area" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" class="wt-area-top" />
-                <stop offset="1" class="wt-area-bottom" />
+              {/* The map's own speed colours, each at the height of its speed, as the rain graph does. */}
+              <linearGradient id="wind-colours" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={H}>
+                {stops.map(([at, rgb]) => (
+                  <stop offset={at} stop-color={hex(rgb)} />
+                ))}
               </linearGradient>
             </defs>
             {forces.map((f) => (
               <line class="guide" x1="0" x2={W} y1={yOf(windGuideKmh(f))} y2={yOf(windGuideKmh(f))} />
             ))}
-            <path d={area} fill="url(#wind-area)" />
+            <path d={area} fill="url(#wind-colours)" opacity="0.8" />
             {gusts && <path class="wt-gusts" d={gusts} />}
             <path class="wt-line" d={line} />
             <g class="marker">

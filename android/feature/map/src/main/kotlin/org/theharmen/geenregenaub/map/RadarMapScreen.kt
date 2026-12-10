@@ -187,6 +187,14 @@ fun RadarMapScreen(
                     onClose = viewModel::dismissPoint,
                     onSave = { naming = true },
                     onUse = { viewModel.useTemporarily(onPlaceChosen) },
+                    // On the wind map the point shows its wind, on the same timeline as the map.
+                    wind = if (state.layer == MapLayer.WIND) {
+                        state.wind?.let { w -> remember(w, point.lat, point.lon) { w.timelineAt(point.lat, point.lon) } }
+                    } else {
+                        null
+                    },
+                    windIndex = state.windIndex,
+                    onSelectWindHour = viewModel::selectWindHour,
                 )
             } else if (!pickPlace && state.layer == MapLayer.WIND) {
                 WindControls(
@@ -352,10 +360,14 @@ internal fun RadarMap(
     LaunchedEffect(mapView, place) {
         if (centred) return@LaunchedEffect
         mapView.getMapAsync { map ->
+            val zoom = if (place != null) (if (interactive) 8.0 else 7.4) else 6.4
             val position = CameraPosition.Builder()
                 .target(if (place != null) LatLng(place.lat, place.lon) else LatLng(52.2, 5.3))
-                .zoom(if (place != null) (if (interactive) 8.0 else 7.4) else 6.4)
+                .zoom(zoom)
                 .build()
+            // Widen the area's limits for the new zoom first: limits left from the zoomed-out start
+            // would pull the place to the middle of the area instead of centring it.
+            if (interactive) MapLimits.apply(map, mapView, zoom)
             map.moveCamera(CameraUpdateFactory.newCameraPosition(position))
         }
         if (place != null) centred = true
@@ -410,7 +422,9 @@ internal fun RadarMap(
 
     // Wind speed colours under the streaks, for the hour on show.
     val windField: WindField? = state.wind?.frames?.getOrNull(state.windIndex)
-    val windPicture = remember(windField) { windField?.let { WindColors.bitmap(it) } }
+    // One picture per hour, made once, so playing the hours stays smooth.
+    val windPictures = remember(state.wind) { mutableMapOf<Int, android.graphics.Bitmap>() }
+    val windPicture = windField?.let { windPictures.getOrPut(state.windIndex) { WindColors.bitmap(it) } }
     LaunchedEffect(style, windPicture) {
         val s = style ?: return@LaunchedEffect
         val picture = windPicture ?: return@LaunchedEffect
@@ -532,7 +546,7 @@ private fun WindControls(
 
 /** The speed colours, labelled in km/h. */
 @Composable
-private fun WindLegend() {
+internal fun WindLegend() {
     val labels = listOf(0, 25, 50, 75, 100)
     val maxKmh = WindColors.maxSpeed * 3.6f
     Canvas(
