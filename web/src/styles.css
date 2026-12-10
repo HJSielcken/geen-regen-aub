@@ -57,7 +57,7 @@ input { font: inherit; color: inherit; }
 .verdict .detail { font-size: 1.1rem; margin: 6px 0 16px; color: var(--muted); }
 
 .graph { margin: 0; }
-.graph svg { width: 100%; height: 160px; display: block; touch-action: none; }
+.graph svg { width: 100%; height: 160px; display: block; touch-action: pan-y; }
 .graph .grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .graph .marker { stroke: var(--text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .graph-readout { font-size: 0.85rem; color: var(--muted); min-height: 1.3em; margin-bottom: 4px; }
@@ -108,6 +108,6 @@ input { font: inherit; color: inherit; }
   .verdict { order: 1; }
   .map-card { order: 2; }
   .grid .card:not(.verdict):not(.map-card) { order: 3; }
-  .map { height: 60vh; }
+  .map { height: 50vh; }
   .map-time { min-width: 0; font-size: 0.8rem; }
 }
