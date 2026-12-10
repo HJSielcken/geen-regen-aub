@@ -332,3 +332,5 @@ input { font: inherit; color: inherit; }
 .login button:disabled { opacity: 0.5; cursor: default; }
 .login .error { color: #ffb4ab; background: none; padding: 0; }
 .wt-card .graph-readout { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 20px; }
+/* The map's credits sit under the layer switch, folded to an "i". */
+.full-map .maplibregl-ctrl-top-right { top: 44px; right: 2px; }
