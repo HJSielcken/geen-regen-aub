@@ -45,11 +45,27 @@ cd geen-regen-aub/relay
 cp .env.example .env
 # fill in KNMI_API_KEY (see ../docs/knmi-api-key.md) and a shared secret:
 openssl rand -hex 32    # paste the output after RELAY_SHARED_SECRET=
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 curl http://localhost:8093/healthz
 ```
 
-Update later with `git pull && docker compose up -d --build`.
+CI builds the image and pushes it to `ghcr.io/hjsielcken/geenregen-relay` (tags `latest` and
+`sha-<commit>`) on every merge to `main` that touches `relay/`. Update the server with:
+
+```sh
+git pull && docker compose pull && docker compose up -d
+```
+
+To update automatically, add a cron job on the server (here every 15 minutes):
+
+```sh
+*/15 * * * * cd /path/to/geen-regen-aub/relay && docker compose pull -q && docker compose up -d
+```
+
+`docker compose up -d` only recreates the container when the pulled image changed. To roll back,
+set `image:` in `docker-compose.yaml` to an older `sha-...` tag. `docker compose up -d --build`
+still builds the image from source instead.
 
 ## Nginx Proxy Manager
 
