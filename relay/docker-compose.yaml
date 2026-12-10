@@ -1,11 +1,15 @@
 # Run on BrooklynServer with:  docker compose pull && docker compose up -d
-# CI pushes ghcr.io/hjsielcken/geenregen-relay:latest on every merge to main that touches relay/.
+# CI pushes ghcr.io/hjsielcken/geenregen-relay:latest on every merge to main that touches relay/, web/ or the shared Kotlin.
 # To run a local build instead:  docker compose up -d --build  (uses the build: section below).
 # Nginx Proxy Manager forwards https://geenregenaub.theharmen.org to this container (server port 8093).
 services:
   relay:
     image: ghcr.io/hjsielcken/geenregen-relay:latest
-    build: .
+    # A local build starts from the repository root: the image includes the web app (../web),
+    # which shares the app's Kotlin.
+    build:
+      context: ..
+      dockerfile: relay/Dockerfile
     pull_policy: missing
     container_name: geenregen-relay
     restart: unless-stopped

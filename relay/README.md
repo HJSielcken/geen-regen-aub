@@ -67,6 +67,19 @@ To update automatically, add a cron job on the server (here every 15 minutes):
 set `image:` in `docker-compose.yaml` to an older `sha-...` tag. `docker compose up -d --build`
 still builds the image from source instead.
 
+## Web app
+
+The image also serves the web app (`../web`) at `/`. It's off until you set a password in `.env`:
+
+```sh
+WEB_PASSWORD=pick-something-long
+```
+
+Then `docker compose pull && docker compose up -d` and open https://geenregenaub.theharmen.org/. Signing in gives the
+browser a cookie (90 days) that the `/v1` endpoints accept instead of the shared secret, which never
+reaches the browser. Five wrong passwords lock a client out for five minutes; a new password signs
+everyone out.
+
 ## Nginx Proxy Manager
 
 Add a proxy host (needed from milestone 2, harmless now):

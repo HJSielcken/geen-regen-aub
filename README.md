@@ -8,6 +8,7 @@ nowcast into a few hundred bytes of JSON per request.
 | --- | --- | --- |
 | [`android/`](android/README.md) | The app and widget | Kotlin, Jetpack Compose, Material 3, Glance, WorkManager |
 | [`relay/`](relay/README.md) | The relay server, run on BrooklynServer | Python, FastAPI, Docker Compose |
+| [`web/`](web/README.md) | The web app, served by the relay behind a password | Preact, Vite, MapLibre GL JS, the app's Kotlin compiled to JavaScript |
 | [`docs/`](docs/) | Setup guides | |
 
 ```

@@ -3,9 +3,9 @@ name: Relay
 on:
   push:
     branches: [main]
-    paths: ["relay/**", ".github/workflows/relay.yml"]
+    paths: ["relay/**", "web/**", "android/core/domain/**", "android/*.kts", "android/gradle/**", ".github/workflows/relay.yml"]
   pull_request:
-    paths: ["relay/**", ".github/workflows/relay.yml"]
+    paths: ["relay/**", "web/**", "android/core/domain/**", "android/*.kts", "android/gradle/**", ".github/workflows/relay.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -40,7 +40,9 @@ jobs:
         run: pytest -q
 
       - name: Build Docker image
-        run: docker build -t geenregen-relay:ci .
+        # From the repository root: the image includes the web app (web/), built from the shared Kotlin.
+        working-directory: .
+        run: docker build -f relay/Dockerfile -t geenregen-relay:ci .
 
   # After the tests pass on main, build the image for amd64 and arm64 and push it to
   # ghcr.io/hjsielcken/geenregen-relay with the tags `latest` and `sha-<short sha>`.
@@ -74,7 +76,8 @@ jobs:
 
       - uses: docker/build-push-action@v7
         with:
-          context: relay
+          context: .
+          file: relay/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

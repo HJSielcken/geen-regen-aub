@@ -1,3 +1,31 @@
+# The relay, with the web app (web/) built in. Build from the repository root, because the web app
+# shares the app's Kotlin (android/core/domain):
+#   docker build -f relay/Dockerfile -t geenregen-relay .
+# relay/docker-compose.yaml does this for you.
+
+# The web page: the shared Kotlin compiled to JavaScript (Gradle, which needs a JDK), then Vite.
+# Its output is the same on every platform, so it is built once, on the build machine's own platform.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk AS jdk
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS web
+COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
+ENV JAVA_HOME=/opt/java/openjdk PATH=/opt/java/openjdk/bin:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable pnpm
+WORKDIR /src
+# What changes least comes first, so a change to the page doesn't redo the Kotlin build.
+COPY web/package.json web/pnpm-lock.yaml web/
+RUN cd web && pnpm install --frozen-lockfile
+COPY android/gradlew android/gradle.properties android/settings.gradle.kts android/build.gradle.kts android/
+COPY android/gradle android/gradle
+COPY android/kotlin-js-store android/kotlin-js-store
+COPY android/core/domain android/core/domain
+COPY web/bridge web/bridge
+RUN --mount=type=cache,id=geenregen-gradle,target=/root/.gradle \
+    cd android && ./gradlew -PwebOnly=true --no-daemon --console=plain :web-bridge:jsNodeProductionLibraryDistribution
+COPY web/index.html web/tsconfig.json web/vite.config.ts web/
+COPY web/public web/public
+COPY web/src web/src
+RUN cd web && pnpm build
+
 FROM python:3.14-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -5,10 +33,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1
 
 WORKDIR /app
-COPY requirements.txt .
+COPY relay/requirements.txt .
 RUN pip install -r requirements.txt
 
-COPY geenregen_relay ./geenregen_relay
+COPY relay/geenregen_relay ./geenregen_relay
+# The web page, served at / once WEB_PASSWORD is set (geenregen_relay/web.py).
+COPY --from=web /src/web/dist ./web
 # Make the code readable for the non-root user, whatever the file modes in the checkout are.
 RUN chmod -R a+rX /app
 
