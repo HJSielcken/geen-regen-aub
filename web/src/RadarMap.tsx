@@ -4,9 +4,10 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Timeline, mapBounds } from 'bridge';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { type PrecipType, type RadarResponse, type WindResponse, radar, wind } from './api';
+import { type Place, type PrecipType, type RadarResponse, type WindResponse, radar, wind } from './api';
 import { clock } from './format';
 import { Glyph } from './icons';
+import { PointCard } from './PointCard';
 import { RainGraph } from './RainGraph';
 import { WindCard } from './WindCard';
 import { WindField, WindParticles, windPicture, windTimeline } from './wind';
@@ -202,10 +203,12 @@ interface FullProps extends PlaceProps {
   /** The 2-hour graph's data, so its marker follows the map. */
   graph: { startMs: number; values: number[]; types: (PrecipType | null | undefined)[]; stepMinutes: number } | null;
   onClose: () => void;
+  /** A held point's "Volledige verwachting": show that place on the page. */
+  onPick: (place: Place) => void;
 }
 
 /** The full-screen radar map, as the app's RadarMapScreen: back, Regen / Wind, and the graph or the wind's hours below. */
-export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
+export function RadarFullMap({ lat, lon, graph, onClose, onPick }: FullProps) {
   const container = useRef<HTMLDivElement>(null);
   const streaks = useRef<HTMLCanvasElement>(null);
   const particles = useRef<WindParticles | null>(null);
@@ -221,13 +224,61 @@ export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
   const windLine = useTimeline('wind', windData?.frames, windStart, layer === 'wind');
   const windIndex = windLine.index;
   const windPictures = useRef(new Map<string, string>());
+  // A point held on the map (long press, or right-click), with its marker; Escape or the cross closes it.
+  const [point, setPoint] = useState<{ lat: number; lon: number } | null>(null);
+  const pointDot = useRef<maplibregl.Marker | null>(null);
+  const pointRef = useRef(point);
+  pointRef.current = point;
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    if (!point) {
+      pointDot.current?.remove();
+      pointDot.current = null;
+      return;
+    }
+    if (!pointDot.current) {
+      const element = document.createElement('div');
+      element.className = 'point-dot';
+      pointDot.current = new maplibregl.Marker({ element }).setLngLat([point.lon, point.lat]).addTo(m);
+    } else {
+      pointDot.current.setLngLat([point.lon, point.lat]);
+    }
+  }, [point]);
+  // On the wind map the point shows its wind, on the same timeline as the map.
+  const pointWind = useMemo(
+    () => (point && layer === 'wind' && windData ? windTimeline(windData, point.lat, point.lon) : null),
+    [point, layer, windData],
+  );
 
   useEffect(() => {
     const m = map.current!;
     particles.current = new WindParticles(streaks.current!, (lng, la) => m.project([lng, la]));
     m.on('move', () => particles.current?.clear());
     m.on('resize', () => particles.current?.clear());
-    const close = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const hold = (e: maplibregl.MapMouseEvent | maplibregl.MapTouchEvent) => setPoint({ lat: e.lngLat.lat, lon: e.lngLat.lng });
+    m.on('contextmenu', (e) => {
+      e.preventDefault();
+      hold(e);
+    });
+    // A finger held still for half a second, as the app's long press.
+    let pressTimer: ReturnType<typeof setTimeout> | null = null;
+    const cancelPress = () => {
+      if (pressTimer) clearTimeout(pressTimer);
+      pressTimer = null;
+    };
+    m.on('touchstart', (e) => {
+      cancelPress();
+      if (e.originalEvent.touches.length === 1) pressTimer = setTimeout(() => hold(e), 500);
+    });
+    m.on('touchend', cancelPress);
+    m.on('touchcancel', cancelPress);
+    m.on('movestart', cancelPress);
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (pointRef.current) setPoint(null);
+      else onClose();
+    };
     document.addEventListener('keydown', close);
     document.body.classList.add('locked');
     return () => {
@@ -330,7 +381,20 @@ export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
         ))}
       </div>
       <div class="map-sheet">
-        {layer === 'wind' ? (
+        {point ? (
+          <PointCard
+            lat={point.lat}
+            lon={point.lon}
+            wind={pointWind}
+            windIndex={windIndex}
+            onWindHour={windLine.hold}
+            onClose={() => setPoint(null)}
+            onUse={(place) => {
+              onPick(place);
+              onClose();
+            }}
+          />
+        ) : layer === 'wind' ? (
           windData ? (
             <WindCard hours={windHours} selected={windIndex} onSelect={windLine.hold} />
           ) : (
