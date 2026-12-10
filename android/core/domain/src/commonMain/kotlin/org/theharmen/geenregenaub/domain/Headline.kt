@@ -1,14 +1,13 @@
 package org.theharmen.geenregenaub.domain
 
-import java.time.Duration
-import java.time.Instant
+import kotlin.time.Instant
 
 /**
  * The part of the forecast that still lies ahead at [now]: drops the steps that have fully passed,
  * keeping the step that contains [now]. Returns null when the whole forecast is in the past.
  */
 fun RainForecast.remainingAt(now: Instant): RainForecast? {
-    val passed = (0 until intensities.size).count { !timeOf(it + 1).isAfter(now) }
+    val passed = (0 until intensities.size).count { timeOf(it + 1) <= now }
     if (passed >= intensities.size) return null
     if (passed == 0) return this
     return copy(issuedAt = timeOf(passed), intensities = intensities.drop(passed), types = types.drop(passed))
@@ -31,7 +30,7 @@ object Headline {
 
     /** Whole minutes from [now] until [at], rounded up so "over 1 min" never means "already". */
     fun minutesUntil(now: Instant, at: Instant): Long {
-        val seconds = Duration.between(now, at).seconds
+        val seconds = (at - now).inWholeSeconds
         return if (seconds <= 0) 0 else (seconds + 59) / 60
     }
 }

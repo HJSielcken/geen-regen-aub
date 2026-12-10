@@ -1,7 +1,7 @@
 package org.theharmen.geenregenaub.domain
 
-import java.time.Duration
-import java.time.Instant
+import kotlin.time.Duration
+import kotlin.time.Instant
 
 /** Where a forecast came from. Shown to the user for attribution. */
 enum class ForecastSource(val attribution: String) {
@@ -25,11 +25,11 @@ data class RainForecast(
     val types: List<PrecipType?> = emptyList(),
 ) {
     init {
-        require(!step.isNegative && !step.isZero) { "step must be positive" }
+        require(step.isPositive()) { "step must be positive" }
         require(intensities.all { it >= 0.0 }) { "intensities must not be negative" }
     }
 
-    fun timeOf(index: Int): Instant = issuedAt.plus(step.multipliedBy(index.toLong()))
+    fun timeOf(index: Int): Instant = issuedAt + step * index
 
     /** What falls at step [index]; rain when the relay did not say. */
     fun typeAt(index: Int): PrecipType = types.getOrNull(index) ?: PrecipType.RAIN
@@ -58,7 +58,7 @@ data class RainForecast(
 
     /** The types that fall somewhere in this forecast (wet steps only), in enum order. */
     fun typesFalling(): Set<PrecipType> =
-        intensities.indices.filter { intensities[it] >= Intensity.LIGHT.minMmPerHour }.map { typeAt(it) }.toSortedSet()
+        intensities.indices.filter { intensities[it] >= Intensity.LIGHT.minMmPerHour }.map { typeAt(it) }.sorted().toSet()
 }
 
 /** What falls. The relay tells from KNMI station temperatures (snow, sleet) and radar (hail). */

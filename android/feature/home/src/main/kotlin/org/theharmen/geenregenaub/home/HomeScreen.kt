@@ -71,6 +71,7 @@ import org.theharmen.geenregenaub.domain.PrecipType
 import org.theharmen.geenregenaub.domain.RainForecast
 import org.theharmen.geenregenaub.domain.Verdict
 import org.theharmen.geenregenaub.domain.VerdictText
+import org.theharmen.geenregenaub.domain.dutch
 import org.theharmen.geenregenaub.domain.remainingAt
 import org.theharmen.geenregenaub.domain.verdict
 import org.theharmen.geenregenaub.ui.theme.GeenRegenColors

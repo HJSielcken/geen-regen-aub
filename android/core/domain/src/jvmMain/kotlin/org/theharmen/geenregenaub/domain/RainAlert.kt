@@ -4,6 +4,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlin.time.toJavaInstant
 
 /** What the user chose for "rain coming" notifications. */
 data class AlertSettings(
@@ -29,7 +30,7 @@ sealed interface AlertDecision {
 
     /** Notify the user. Store [rain]'s start so the same shower does not notify twice. */
     data class Notify(val rain: Verdict.RainLater, val minutesUntil: Long) : AlertDecision {
-        val rememberedStart: Instant get() = rain.startsAt
+        val rememberedStart: Instant get() = rain.startsAt.toJavaInstant()
     }
 }
 
@@ -53,7 +54,7 @@ object RainAlertPolicy {
         zone: ZoneId,
     ): AlertDecision {
         if (!settings.enabled) return AlertDecision.Stay(lastAnnouncedStart)
-        if (Duration.between(forecast.issuedAt, now) > MAX_FORECAST_AGE) {
+        if (Duration.between(forecast.issuedAt.toJavaInstant(), now) > MAX_FORECAST_AGE) {
             return AlertDecision.Stay(lastAnnouncedStart)
         }
         val upcoming = forecast.remainingAt(now) ?: return AlertDecision.Stay(lastAnnouncedStart)
@@ -64,9 +65,10 @@ object RainAlertPolicy {
             // again if it briefly drops below the threshold.
             is Verdict.RainingNow -> AlertDecision.Stay(lastAnnouncedStart ?: now)
             is Verdict.RainLater -> {
-                val until = Duration.between(now, verdict.startsAt)
+                val startsAt = verdict.startsAt.toJavaInstant()
+                val until = Duration.between(now, startsAt)
                 val alreadyAnnounced = lastAnnouncedStart != null &&
-                    Duration.between(lastAnnouncedStart, verdict.startsAt).abs() < SAME_SHOWER
+                    Duration.between(lastAnnouncedStart, startsAt).abs() < SAME_SHOWER
                 when {
                     until > settings.leadTime -> AlertDecision.Stay(lastAnnouncedStart)
                     alreadyAnnounced -> AlertDecision.Stay(lastAnnouncedStart)

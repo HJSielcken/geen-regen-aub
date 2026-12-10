@@ -1,12 +1,13 @@
 package org.theharmen.geenregenaub.domain
 
-import java.time.Duration
-import java.time.Instant
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlin.math.ln
 
 /** True when the forecast window has ended or is too old to trust. */
-fun RainForecast.isStale(now: Instant, maxAge: Duration = Duration.ofMinutes(45)): Boolean =
-    Duration.between(issuedAt, now) > maxAge || remainingAt(now) == null
+fun RainForecast.isStale(now: Instant, maxAge: Duration = 45.minutes): Boolean =
+    now - issuedAt > maxAge || remainingAt(now) == null
 
 /**
  * Vertical scale for rain graphs. Logarithmic, like most radar apps, so drizzle is visible

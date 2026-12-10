@@ -2,14 +2,15 @@ package org.theharmen.geenregenaub.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.time.Duration
-import java.time.Instant
 import java.time.ZoneId
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 class VerdictTest {
     private val zone = ZoneId.of("Europe/Amsterdam")
     private val issued = Instant.parse("2026-11-02T13:00:00Z") // 14:00 in Amsterdam
-    private val fiveMin = Duration.ofMinutes(5)
+    private val fiveMin = 5.minutes
 
     private fun forecast(vararg values: Double) =
         RainForecast(issued, fiveMin, values.toList(), ForecastSource.KNMI)
@@ -19,13 +20,13 @@ class VerdictTest {
     @Test
     fun `all zeros is dry for the whole window`() {
         val verdict = forecast(*dry(24)).verdict()
-        assertEquals(Verdict.Dry(Duration.ofHours(2)), verdict)
+        assertEquals(Verdict.Dry(2.hours), verdict)
         assertEquals("Droog de komende 2 uur", VerdictText.dutch(verdict, zone))
     }
 
     @Test
     fun `values below the threshold count as dry`() {
-        assertEquals(Verdict.Dry(Duration.ofMinutes(15)), forecast(0.05, 0.0, 0.09).verdict())
+        assertEquals(Verdict.Dry(15.minutes), forecast(0.05, 0.0, 0.09).verdict())
     }
 
     @Test
@@ -34,7 +35,7 @@ class VerdictTest {
         val values = dry(7) + doubleArrayOf(1.0, 3.0, 2.0, 0.5) + dry(13)
         val verdict = forecast(*values).verdict()
         assertEquals(
-            Verdict.RainLater(issued.plus(Duration.ofMinutes(35)), Intensity.MODERATE, Duration.ofMinutes(20)),
+            Verdict.RainLater(issued + 35.minutes, Intensity.MODERATE, 20.minutes),
             verdict,
         )
         assertEquals("Regen vanaf 14:35, ongeveer 20 min", VerdictText.dutch(verdict, zone))
@@ -43,7 +44,7 @@ class VerdictTest {
     @Test
     fun `raining now until it stops`() {
         val verdict = forecast(0.4, 0.3, 0.0, 0.0).verdict()
-        assertEquals(Verdict.RainingNow(Intensity.LIGHT, issued.plus(Duration.ofMinutes(10))), verdict)
+        assertEquals(Verdict.RainingNow(Intensity.LIGHT, issued + 10.minutes), verdict)
         assertEquals("Lichte regen tot 14:10", VerdictText.dutch(verdict, zone))
     }
 

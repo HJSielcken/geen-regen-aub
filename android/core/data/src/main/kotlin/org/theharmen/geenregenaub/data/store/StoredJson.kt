@@ -53,8 +53,8 @@ internal object StoredJson {
         StoredForecast.serializer(),
         StoredForecast(
             place = value.place.stored(),
-            issuedAtEpochSeconds = value.forecast.issuedAt.epochSecond,
-            stepSeconds = value.forecast.step.seconds,
+            issuedAtEpochSeconds = value.forecast.issuedAt.epochSeconds,
+            stepSeconds = value.forecast.step.inWholeSeconds,
             intensities = value.forecast.intensities,
             source = value.forecast.source.name,
             fetchedAtEpochMillis = value.fetchedAt.toEpochMilli(),

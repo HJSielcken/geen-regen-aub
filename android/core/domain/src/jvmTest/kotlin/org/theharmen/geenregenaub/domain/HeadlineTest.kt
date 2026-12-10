@@ -5,6 +5,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.Duration
 import java.time.Instant
+import kotlin.time.toJavaInstant
+import kotlin.time.toKotlinInstant
 
 class HeadlineTest {
     private val issued = Instant.parse("2026-11-02T13:00:00Z")
@@ -17,7 +19,7 @@ class HeadlineTest {
     fun `remaining keeps the step that contains now`() {
         val f = forecast(1.0, 2.0, 3.0, 4.0)
         val rest = f.remainingAt(issued.plusSeconds(7 * 60))!!
-        assertEquals(issued.plus(fiveMin), rest.issuedAt)
+        assertEquals(issued.plus(fiveMin), rest.issuedAt.toJavaInstant())
         assertEquals(listOf(2.0, 3.0, 4.0), rest.intensities)
     }
 
@@ -51,7 +53,7 @@ class HeadlineTest {
 
     @Test
     fun `minutes round up`() {
-        assertEquals(1, Headline.minutesUntil(issued, issued.plusSeconds(1)))
-        assertEquals(0, Headline.minutesUntil(issued, issued.minusSeconds(30)))
+        assertEquals(1, Headline.minutesUntil(issued.toKotlinInstant(), issued.plusSeconds(1).toKotlinInstant()))
+        assertEquals(0, Headline.minutesUntil(issued.toKotlinInstant(), issued.minusSeconds(30).toKotlinInstant()))
     }
 }

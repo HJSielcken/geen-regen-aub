@@ -45,13 +45,14 @@ import org.theharmen.geenregenaub.data.GeenRegenData
 import org.theharmen.geenregenaub.domain.RainForecast
 import org.theharmen.geenregenaub.domain.Verdict
 import org.theharmen.geenregenaub.domain.VerdictText
+import org.theharmen.geenregenaub.domain.dutch
 import org.theharmen.geenregenaub.domain.remainingAt
 import org.theharmen.geenregenaub.domain.isStale
 import org.theharmen.geenregenaub.domain.verdict
-import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Home-screen widget: the verdict ("Droog de komende 2 uur") and, when there is room, the
@@ -254,8 +255,8 @@ internal data class WidgetState(
  */
 private fun Verdict.roundedForDisplay(): Verdict =
     if (this is Verdict.Dry) {
-        val halfHours = ((window.toMinutes() + 15) / 30).coerceAtLeast(1)
-        Verdict.Dry(Duration.ofMinutes(halfHours * 30))
+        val halfHours = ((window.inWholeMinutes + 15) / 30).coerceAtLeast(1)
+        Verdict.Dry((halfHours * 30).minutes)
     } else {
         this
     }

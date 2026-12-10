@@ -1,0 +1,24 @@
+package org.theharmen.geenregenaub.web
+
+import org.theharmen.geenregenaub.domain.WeatherCondition
+import org.theharmen.geenregenaub.domain.Wind
+import org.theharmen.geenregenaub.domain.formatTemperature
+
+/** Dutch words for an Open-Meteo (WMO) weather code, e.g. "Half bewolkt"; "Helder" on a clear night. */
+@JsExport
+fun weatherText(wmoCode: Int, isDay: Boolean): String = WeatherCondition.fromWmo(wmoCode).dutch(isDay)
+
+/** The app's condition name for a WMO code, e.g. "PARTLY_CLOUDY", for picking an icon. */
+@JsExport
+fun weatherCondition(wmoCode: Int): String = WeatherCondition.fromWmo(wmoCode).name
+
+/** Where the wind comes from, e.g. 225 → "ZW". */
+@JsExport
+fun windDirection(degrees: Double): String = Wind.direction(degrees)
+
+@JsExport
+fun beaufort(kmh: Double): Int = Wind.beaufort(kmh)
+
+/** "12°", "-3°". */
+@JsExport
+fun temperature(celsius: Double): String = formatTemperature(celsius)
