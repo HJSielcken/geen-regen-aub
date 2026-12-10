@@ -151,15 +151,22 @@ private fun CurrentBlock(forecast: WeatherForecast, now: Instant, today: LocalDa
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                // Humidity and UV sit quietly under the details instead of in a card of their own.
+                // Wind and the sun have their own sections further down, so they are not repeated here.
+                val facts = buildList {
+                    current?.humidityPercent?.let { add(Fact(R.drawable.ic_fact_humidity, stringResource(R.string.weather_humidity), WeatherFormat.percent(it))) }
+                    day?.uvIndexMax?.let { add(Fact(R.drawable.ic_fact_uv, stringResource(R.string.weather_uv), String.format(java.util.Locale.ROOT, "%.0f", it))) }
+                }
+                if (facts.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        facts.forEach { fact -> FactItem(fact, muted = true) }
+                    }
+                }
             }
         }
-
-        // Wind and the sun have their own sections further down, so they are not repeated here.
-        val facts = buildList {
-            current?.humidityPercent?.let { add(Fact(R.drawable.ic_fact_humidity, stringResource(R.string.weather_humidity), WeatherFormat.percent(it))) }
-            day?.uvIndexMax?.let { add(Fact(R.drawable.ic_fact_uv, stringResource(R.string.weather_uv), String.format(java.util.Locale.ROOT, "%.0f", it))) }
-        }
-        if (facts.isNotEmpty()) FactGrid(facts)
     }
 }
 
@@ -167,7 +174,7 @@ private fun CurrentBlock(forecast: WeatherForecast, now: Instant, today: LocalDa
 private data class Fact(@DrawableRes val icon: Int, val label: String, val value: String)
 
 @Composable
-private fun FactItem(fact: Fact, modifier: Modifier = Modifier, large: Boolean = false) {
+private fun FactItem(fact: Fact, modifier: Modifier = Modifier, muted: Boolean = false) {
     Row(
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = "${fact.label}: ${fact.value}" },
         verticalAlignment = Alignment.CenterVertically,
@@ -176,31 +183,15 @@ private fun FactItem(fact: Fact, modifier: Modifier = Modifier, large: Boolean =
             painter = painterResource(fact.icon),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(if (large) 22.dp else 18.dp),
+            modifier = Modifier.size(if (muted) 16.dp else 18.dp),
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(if (muted) 4.dp else 8.dp))
         Text(
             text = fact.value,
-            style = if (large) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
             maxLines = 1,
         )
-    }
-}
-
-@Composable
-private fun FactGrid(facts: List<Fact>) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            facts.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { fact -> FactItem(fact, Modifier.weight(1f), large = true) }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
     }
 }
 
