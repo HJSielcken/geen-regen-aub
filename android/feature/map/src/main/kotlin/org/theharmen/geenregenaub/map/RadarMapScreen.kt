@@ -4,7 +4,13 @@ import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,9 +30,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -167,7 +170,7 @@ fun RadarMapScreen(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
-                    .padding(12.dp),
+                    .padding(horizontal = 12.dp, vertical = 16.dp),
             )
         }
 
@@ -434,23 +437,36 @@ internal fun RadarMap(
     AndroidView(factory = { container }, modifier = modifier)
 }
 
+/** A small pill to switch between rain and wind: two short labels, the chosen one filled. */
 @Composable
 private fun LayerSwitch(layer: MapLayer, onSelect: (MapLayer) -> Unit, modifier: Modifier) {
     val options = listOf(MapLayer.RAIN to R.string.map_layer_rain, MapLayer.WIND to R.string.map_layer_wind)
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f)),
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .height(32.dp)
+            .clip(CircleShape)
+            .background(colors.surfaceContainer.copy(alpha = 0.92f))
+            .selectableGroup()
+            .padding(3.dp),
     ) {
-        SingleChoiceSegmentedButtonRow(Modifier.padding(4.dp)) {
-            options.forEachIndexed { index, (option, label) ->
-                SegmentedButton(
-                    selected = layer == option,
-                    onClick = { onSelect(option) },
-                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                ) {
-                    Text(stringResource(label))
-                }
+        options.forEach { (option, label) ->
+            val selected = layer == option
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(if (selected) colors.primary else ComposeColor.Transparent)
+                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(option) })
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(label),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                )
             }
         }
     }
