@@ -281,7 +281,7 @@ internal fun RadarMap(
             map.uiSettings.isRotateGesturesEnabled = false
             map.uiSettings.isTiltGesturesEnabled = false
             if (!interactive) map.uiSettings.setAllGesturesEnabled(false)
-            map.setMinZoomPreference(if (interactive) 2.0 else 5.0)
+            map.setMinZoomPreference(if (interactive) 4.0 else 5.0)
             map.setMaxZoomPreference(12.0)
             style = null
             val onLoaded = Style.OnStyleLoaded { loaded ->
@@ -313,6 +313,19 @@ internal fun RadarMap(
                 if (style == null) map.setStyle(Style.Builder().fromJson(BaseMap.fallbackJson(dark)), onLoaded)
             }.also(mapView::addOnDidFailLoadingMapListener)
             map.setStyle(Style.Builder().fromUri(BaseMap.styleUri(dark)), onLoaded)
+        }
+    }
+
+    // The full map stays inside MapArea: zoomed out at most until it fills the screen, never past its edges.
+    if (interactive) {
+        LaunchedEffect(mapView) {
+            mapView.getMapAsync { map ->
+                val keepInside = { MapLimits.apply(map, mapView) }
+                map.addOnCameraMoveListener(keepInside)
+                map.addOnCameraIdleListener(keepInside)
+                mapView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> keepInside() }
+                keepInside()
+            }
         }
     }
 
