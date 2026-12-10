@@ -112,8 +112,8 @@ file the relay saw) and then the current 2-hour forecast, oldest first.
 {
   "issued_at": "2026-11-02T21:00:00Z",
   "bounds": { "north": 55.97357, "south": 48.89527, "east": 10.85645, "west": 0.0 },
-  "width": 700,
-  "height": 751,
+  "width": 2100,
+  "height": 2252,
   "interval_minutes": 5,
   "frames": [
     { "time": "2026-11-02T20:55:00Z", "kind": "observed", "url": "/v1/radar/202611022055-202611022055.png" },
@@ -127,6 +127,9 @@ file the relay saw) and then the current 2-hour forecast, oldest first.
 
 - Each frame is a transparent PNG in **Web Mercator**, to be stretched linearly between `bounds`
   (top-left = north/west, bottom-right = south/east), e.g. a MapLibre `ImageSource`.
+- Frames are 3 pixels per 1 km radar cell across; the rain field is smoothed and interpolated
+  before it is cut into the legend's classes, so bands have smooth edges. Draw them with linear
+  resampling.
 - `kind` is `observed` for measured rain (the past hour and the current +0 step), `forecast` after.
 - `legend` lists the colour classes from light to heavy; `color` is `#rrggbbaa`.
 - `Cache-Control: max-age=60`. 503 when there is no KNMI file yet or the newest is over 2 hours old

@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from geenregen_relay.forecast import ForecastService
-from geenregen_relay.frames import PALETTE, FrameRenderer, encode_png
+from geenregen_relay.frames import PALETTE, UPSCALE, FrameRenderer, encode_png
 
 from .knmi_fixture import ISSUED, grids, hdf5_bytes
 from .test_forecast import DE_BILT, SETTINGS, FakeKnmi, make, radar_file
@@ -105,3 +105,26 @@ def test_frames_need_a_forecast():
         assert "No KNMI radar frames" in str(error)
     else:
         raise AssertionError("expected NoForecast")
+
+
+def test_frames_are_upscaled_with_rounded_rain_edges():
+    service, _, _ = make()
+    service.refresh()
+    grid = service.radar.grid
+    row, col = grid.pixel(*DE_BILT)
+    images = grids(steps=2)
+    images[1][1][row - 3 : row + 4, col - 3 : col + 4] = 10  # a 7 km square of 1.2 mm/h
+    service = ForecastService(SETTINGS, knmi=FakeKnmi({"x": hdf5_bytes(images)}).client())
+    service.refresh()
+    renderer = FrameRenderer(service.radar.grid)
+    assert renderer.width == grid.columns * UPSCALE
+
+    wet = renderer.classes(service.radar.steps[1]) > 0
+    rows, cols = np.nonzero(wet)
+    top, bottom, left, right = rows.min(), rows.max(), cols.min(), cols.max()
+    # Smoothing turns the square into a blob: its bounding box's corners stay dry, its centre wet.
+    for r, c in [(top, left), (top, right), (bottom, left), (bottom, right)]:
+        assert not wet[r, c]
+    assert wet[(top + bottom) // 2, (left + right) // 2]
+    # Several output pixels per radar cell.
+    assert right - left + 1 > 7 * (UPSCALE - 1)

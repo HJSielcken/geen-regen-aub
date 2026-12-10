@@ -2,8 +2,12 @@
 
 The KNMI grid is polar stereographic; map apps draw an image stretched linearly between four
 corners in Web Mercator. So every frame is resampled once onto a Web Mercator raster that covers the
-whole grid, and the app places it between `bounds`. The lookup from output pixel to grid pixel is
+whole grid, and the app places it between `bounds`. The lookup from output pixel to grid position is
 computed once per grid and reused for every frame.
+
+To keep the 1 km radar cells from showing as blocks, the output raster has UPSCALE times as many
+pixels as the grid across, the rain field is smoothed lightly on the grid and then sampled
+bilinearly, and only then cut into colour classes. The bands get smooth, rounded edges.
 
 PNGs are palette images (one byte per pixel, transparent where dry), written with zlib directly so
 no imaging library is needed.
@@ -21,6 +25,8 @@ from pyproj import Proj
 from .radar import Grid, Step, km_per_unit
 
 EARTH_RADIUS = 6378137.0
+# Output pixels per grid cell across; 3 gives smooth band edges at street-level zoom.
+UPSCALE = 3
 
 # Upper edges (mm/h) of each colour class; class 0 is dry and fully transparent.
 THRESHOLDS = (0.1, 0.5, 1.0, 2.5, 5.0, 10.0, 20.0, 50.0)
@@ -83,33 +89,61 @@ class FrameRenderer:
             west=round(float(np.min(lon)), 5),
         )
 
-        # Output raster in Web Mercator, about as many pixels wide as the grid.
+        # Output raster in Web Mercator, UPSCALE times as many pixels wide as the grid.
         mx0, my0 = _mercator(np.array([self.bounds.west]), np.array([self.bounds.south]))
         mx1, my1 = _mercator(np.array([self.bounds.east]), np.array([self.bounds.north]))
-        self.width = width or grid.columns
+        self.width = width or grid.columns * UPSCALE
         self.height = max(1, int(round(self.width * float(my1[0] - my0[0]) / float(mx1[0] - mx0[0]))))
         xs = mx0[0] + (np.arange(self.width) + 0.5) * (mx1[0] - mx0[0]) / self.width
         ys = my1[0] - (np.arange(self.height) + 0.5) * (my1[0] - my0[0]) / self.height
         gx, gy = np.meshgrid(xs, ys)
         plon, plat = _inverse_mercator(gx, gy)
         px, py = proj(plon, plat)
-        col = np.floor(px * axis / grid.pixel_size_x - grid.column_offset).astype(np.int64)
-        row = np.floor(py * axis / grid.pixel_size_y - grid.row_offset).astype(np.int64)
-        self._inside = (row >= 0) & (row < grid.rows) & (col >= 0) & (col < grid.columns)
-        self._row = np.where(self._inside, row, 0)
-        self._col = np.where(self._inside, col, 0)
+        del gx, gy, plon, plat
+        # Position in the grid with cell centres on whole numbers.
+        u = px * axis / grid.pixel_size_x - grid.column_offset - 0.5
+        v = py * axis / grid.pixel_size_y - grid.row_offset - 0.5
+        del px, py
+        self._inside = (v >= -0.5) & (v < grid.rows - 0.5) & (u >= -0.5) & (u < grid.columns - 0.5)
+        # Bilinear lookup into the grid padded by one cell on each side.
+        u = np.clip(u + 1, 0, grid.columns + 0.999)
+        v = np.clip(v + 1, 0, grid.rows + 0.999)
+        col = np.floor(u).astype(np.int32)
+        row = np.floor(v).astype(np.int32)
+        self._fx = (u - col).astype(np.float32)
+        self._fy = (v - row).astype(np.float32)
+        self._stride = grid.columns + 2
+        self._index = row * self._stride + col  # flat index of the top-left neighbour
+
+    def _sample(self, field: np.ndarray) -> np.ndarray:
+        """Bilinear sample of a (rows, columns) field at every output pixel."""
+        f = np.pad(field.astype(np.float32), 1, mode="edge").ravel()
+        i, fx, fy = self._index, self._fx, self._fy
+        top = f[i] * (1 - fx) + f[i + 1] * fx
+        bottom = f[i + self._stride] * (1 - fx) + f[i + self._stride + 1] * fx
+        return top * (1 - fy) + bottom * fy
 
     def classes(self, step: Step) -> np.ndarray:
         """Colour class per output pixel (uint8, 0 = dry or no data)."""
-        raw = step.raw[self._row, self._col]
+        raw = step.raw
         mm = np.maximum(0.0, (step.scale * raw.astype(np.float64) + step.offset) * step.per_hour)
         missing = np.isin(raw, list(step.missing)) if step.missing else np.zeros(raw.shape, dtype=bool)
-        out = np.digitize(mm, THRESHOLDS).astype(np.uint8)
-        out[~self._inside | missing] = 0
+        mm[missing] = 0.0
+        out = np.digitize(self._sample(_smooth(mm)), THRESHOLDS).astype(np.uint8)
+        out[~self._inside] = 0
+        if missing.any():
+            out[self._sample(missing) > 0.5] = 0
         return out
 
     def png(self, step: Step) -> bytes:
         return encode_png(self.classes(step))
+
+
+def _smooth(field: np.ndarray) -> np.ndarray:
+    """3x3 binomial blur, which rounds off the corners of single radar cells."""
+    f = np.pad(field, 1, mode="edge")
+    f = (f[:-2] + 2 * f[1:-1] + f[2:]) / 4
+    return (f[:, :-2] + 2 * f[:, 1:-1] + f[:, 2:]) / 4
 
 
 def _chunk(kind: bytes, data: bytes) -> bytes:

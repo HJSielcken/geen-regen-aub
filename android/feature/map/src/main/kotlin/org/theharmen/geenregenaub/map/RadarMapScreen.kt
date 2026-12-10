@@ -333,7 +333,7 @@ internal fun RadarMap(
                 RasterLayer(RADAR_LAYER, RADAR_SOURCE).withProperties(
                     PropertyFactory.rasterOpacity(0.85f),
                     PropertyFactory.rasterFadeDuration(0f),
-                    PropertyFactory.rasterResampling("nearest"),
+                    PropertyFactory.rasterResampling("linear"),
                 ),
                 // Below the place names (if the style has any), so towns stay readable through rain.
                 s.layers.firstOrNull { it is SymbolLayer }?.id ?: PIN_LAYER,
