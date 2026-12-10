@@ -187,6 +187,14 @@ fun RadarMapScreen(
                     onClose = viewModel::dismissPoint,
                     onSave = { naming = true },
                     onUse = { viewModel.useTemporarily(onPlaceChosen) },
+                    // On the wind map the point shows its wind, on the same timeline as the map.
+                    wind = if (state.layer == MapLayer.WIND) {
+                        state.wind?.let { w -> remember(w, point.lat, point.lon) { w.timelineAt(point.lat, point.lon) } }
+                    } else {
+                        null
+                    },
+                    windIndex = state.windIndex,
+                    onSelectWindHour = viewModel::selectWindHour,
                 )
             } else if (!pickPlace && state.layer == MapLayer.WIND) {
                 WindControls(
@@ -410,7 +418,9 @@ internal fun RadarMap(
 
     // Wind speed colours under the streaks, for the hour on show.
     val windField: WindField? = state.wind?.frames?.getOrNull(state.windIndex)
-    val windPicture = remember(windField) { windField?.let { WindColors.bitmap(it) } }
+    // One picture per hour, made once, so playing the hours stays smooth.
+    val windPictures = remember(state.wind) { mutableMapOf<Int, android.graphics.Bitmap>() }
+    val windPicture = windField?.let { windPictures.getOrPut(state.windIndex) { WindColors.bitmap(it) } }
     LaunchedEffect(style, windPicture) {
         val s = style ?: return@LaunchedEffect
         val picture = windPicture ?: return@LaunchedEffect
@@ -532,7 +542,7 @@ private fun WindControls(
 
 /** The speed colours, labelled in km/h. */
 @Composable
-private fun WindLegend() {
+internal fun WindLegend() {
     val labels = listOf(0, 25, 50, 75, 100)
     val maxKmh = WindColors.maxSpeed * 3.6f
     Canvas(

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import org.theharmen.geenregenaub.data.FailureReason
+import org.theharmen.geenregenaub.data.wind.WindHour
 import org.theharmen.geenregenaub.domain.Headline
 import org.theharmen.geenregenaub.domain.Verdict
 import org.theharmen.geenregenaub.domain.VerdictText
@@ -68,6 +69,10 @@ internal fun PointCard(
     onClose: () -> Unit,
     onSave: () -> Unit,
     onUse: () -> Unit,
+    /** The wind here hour by hour, on the wind map; then it shows instead of the rain. */
+    wind: List<WindHour>? = null,
+    windIndex: Int = 0,
+    onSelectWindHour: (Int?) -> Unit = {},
 ) {
     val now = Instant.now()
     val zone = ZoneId.systemDefault()
@@ -102,7 +107,11 @@ internal fun PointCard(
             }
 
             Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Rain(point, now, zone)
+                if (wind != null && wind.isNotEmpty()) {
+                    WindTimelineCard(hours = wind, selected = windIndex, onSelect = onSelectWindHour, legend = { WindLegend() })
+                } else {
+                    Rain(point, now, zone)
+                }
                 point.weather?.let { Weather(it, now, zone) }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

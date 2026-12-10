@@ -29,6 +29,8 @@ import org.theharmen.geenregenaub.data.RefreshResult
 import org.theharmen.geenregenaub.data.radar.RadarFrames
 import org.theharmen.geenregenaub.data.weather.WeatherData
 import org.theharmen.geenregenaub.data.wind.WindForecast
+import org.theharmen.geenregenaub.domain.MapMode
+import org.theharmen.geenregenaub.domain.MapTimeline
 import org.theharmen.geenregenaub.domain.RainForecast
 import org.theharmen.geenregenaub.domain.WeatherForecast
 import java.time.Duration
@@ -102,17 +104,16 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
     private val weather = WeatherData.repository(application)
     private val windRepository = GeenRegenData.windRepository
     private var windJob: Job? = null
-    private var windResumeJob: Job? = null
     private var pointJob: Job? = null
 
     private val _state = MutableStateFlow(RadarMapState())
     val state: StateFlow<RadarMapState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
-    private var playJob: Job? = null
-    private var resumeJob: Job? = null
-    private var autoplayed = false
-    private var held = false
+
+    // Rain and wind play alike: each has the shared MapTimeline, and one ticker moves the one on show.
+    private var rainTimeline: MapTimeline? = null
+    private var windTimeline: MapTimeline? = null
 
     init {
         viewModelScope.launch {
@@ -126,6 +127,35 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
             places.favorites.collect { favorites -> _state.update { it.copy(favorites = favorites) } }
         }
         load()
+        viewModelScope.launch {
+            while (isActive) {
+                delay(TICK_MS)
+                val layer = _state.value.layer
+                val timeline = timelineOf(layer) ?: continue
+                if (timeline.tick(System.currentTimeMillis())) publish(layer, timeline)
+            }
+        }
+    }
+
+    private fun timelineOf(layer: MapLayer): MapTimeline? = when (layer) {
+        MapLayer.RAIN -> rainTimeline
+        MapLayer.WIND -> windTimeline
+    }
+
+    private fun publish(layer: MapLayer, timeline: MapTimeline) {
+        _state.update {
+            when (layer) {
+                MapLayer.RAIN -> it.copy(index = timeline.index, playing = !timeline.held)
+                MapLayer.WIND -> it.copy(windIndex = timeline.index, playing = !timeline.held)
+            }
+        }
+    }
+
+    /** Holds [layer]'s frame [index] (a finger on its graph), or lets go with `null` and plays on. */
+    private fun hold(layer: MapLayer, index: Int?) {
+        val timeline = timelineOf(layer) ?: return
+        if (index == null) timeline.release() else timeline.hold(index)
+        publish(layer, timeline)
     }
 
     fun load() {
@@ -139,6 +169,7 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
             try {
                 val frames = radar.frames()
                 val now = frames.frames.indexOfLast { it.observed }.coerceAtLeast(0)
+                rainTimeline = MapTimeline(MapMode.RAIN, frames.frames.size, now, allReady = false)
                 _state.update { it.copy(frames = frames, images = emptyMap(), index = now) }
                 // "Now" first, then outwards, so the map shows something right away.
                 val order = frames.frames.indices.sortedBy { kotlin.math.abs(it - now) }
@@ -152,8 +183,8 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
                             }
                             if (bitmap != null) {
                                 _state.update { it.copy(images = it.images + (i to bitmap)) }
-                                // Play as soon as there is something to show.
-                                autoplay()
+                                // Played as soon as it is in.
+                                rainTimeline?.ready(i)
                             }
                         }
                     }
@@ -168,24 +199,11 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
-     * Jumps to the frame closest to [time], e.g. when sliding along the rain graph. The animation
-     * holds there for a moment, then carries on by itself; `null` (the marker tapped off) resumes now.
+     * Holds the rain frame closest to [time] while a finger is on the rain graph; `null` (let go)
+     * plays on from there. The same for the wind graph: [selectWindHour].
      */
     fun selectTime(time: Instant?) {
-        if (time == null) {
-            resume()
-            return
-        }
-        val frames = _state.value.frames?.frames ?: return
-        val index = frames.indices.minByOrNull { kotlin.math.abs(Duration.between(frames[it].time, time).seconds) }
-            ?: return
-        pause()
-        _state.update { it.copy(index = index) }
-        resumeJob?.cancel()
-        resumeJob = viewModelScope.launch {
-            delay(RESUME_AFTER_MS)
-            resume()
-        }
+        hold(MapLayer.RAIN, time?.let(::rainFrameAt))
     }
 
     /**
@@ -193,20 +211,12 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
      * screen) has that moment picked; `null` lets the animation carry on.
      */
     fun holdAt(time: Instant?) {
-        if (time == null) {
-            if (held) {
-                held = false
-                resume()
-            }
-            return
-        }
-        val frames = _state.value.frames?.frames ?: return
-        val index = frames.indices.minByOrNull { kotlin.math.abs(Duration.between(frames[it].time, time).seconds) }
-            ?: return
-        held = true
-        resumeJob?.cancel()
-        pause()
-        _state.update { it.copy(index = index) }
+        hold(MapLayer.RAIN, time?.let(::rainFrameAt))
+    }
+
+    private fun rainFrameAt(time: Instant): Int? {
+        val frames = _state.value.frames?.frames ?: return null
+        return frames.indices.minByOrNull { abs(Duration.between(frames[it].time, time).seconds) }
     }
 
     /**
@@ -283,14 +293,7 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
     fun showLayer(layer: MapLayer) {
         if (_state.value.layer == layer) return
         _state.update { it.copy(layer = layer) }
-        when (layer) {
-            MapLayer.WIND -> {
-                resumeJob?.cancel()
-                pause()
-                if (_state.value.wind == null) loadWind()
-            }
-            MapLayer.RAIN -> resume()
-        }
+        if (layer == MapLayer.WIND && _state.value.wind == null) loadWind()
     }
 
     fun loadWind() {
@@ -307,6 +310,7 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
                 val index = forecast.frames.indices.minByOrNull {
                     abs(Duration.between(forecast.frames[it].time, now).seconds)
                 } ?: 0
+                windTimeline = MapTimeline(MapMode.WIND, forecast.frames.size, index)
                 _state.update { it.copy(wind = forecast, windIndex = index, windLoading = false) }
             } catch (e: CancellationException) {
                 throw e
@@ -316,71 +320,13 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /**
-     * Shows hour [index] of the wind forecast while a finger is on the wind graph; `null` (let go)
-     * returns to the current hour after a moment, as the rain graph lets the radar play on.
-     */
+    /** Holds wind hour [index] while a finger is on the wind graph; `null` (let go) plays on, as rain does. */
     fun selectWindHour(index: Int?) {
-        val count = _state.value.wind?.frames?.size ?: return
-        windResumeJob?.cancel()
-        if (index != null) {
-            _state.update { it.copy(windIndex = index.coerceIn(0, count - 1)) }
-            return
-        }
-        windResumeJob = viewModelScope.launch {
-            delay(RESUME_AFTER_MS)
-            val frames = _state.value.wind?.frames ?: return@launch
-            val now = Instant.now()
-            val current = frames.indices.minByOrNull { abs(Duration.between(frames[it].time, now).seconds) } ?: 0
-            _state.update { it.copy(windIndex = current) }
-        }
-    }
-
-    /** Starts the animation once, when the first picture is in. */
-    fun autoplay() {
-        if (autoplayed || !_state.value.isReady || _state.value.layer != MapLayer.RAIN) return
-        autoplayed = true
-        if (playJob?.isActive != true) play()
-    }
-
-    private fun resume() {
-        resumeJob?.cancel()
-        resumeJob = null
-        if (_state.value.layer != MapLayer.RAIN) return
-        if (playJob?.isActive != true && _state.value.isReady) play()
-    }
-
-    private fun play() {
-        playJob = viewModelScope.launch {
-            _state.update { it.copy(playing = true) }
-            // Start from the beginning when already at the end.
-            _state.update { s ->
-                val last = (s.frames?.frames?.size ?: 1) - 1
-                if (s.index >= last) s.copy(index = 0) else s
-            }
-            while (isActive) {
-                val s = _state.value
-                val count = s.frames?.frames?.size ?: break
-                val next = (s.index + 1) % count
-                delay(if (next == 0) END_PAUSE_MS else FRAME_MS)
-                // Skip frames that haven't downloaded yet.
-                val target = (0 until count).map { (next + it) % count }.firstOrNull { it in _state.value.images }
-                    ?: continue
-                _state.update { it.copy(index = target) }
-            }
-        }
-    }
-
-    private fun pause() {
-        playJob?.cancel()
-        playJob = null
-        _state.update { it.copy(playing = false) }
+        hold(MapLayer.WIND, index)
     }
 
     private companion object {
         const val PARALLEL_DOWNLOADS = 4
-        const val FRAME_MS = 450L
-        const val END_PAUSE_MS = 1_200L
-        const val RESUME_AFTER_MS = 3_000L
+        const val TICK_MS = 50L
     }
 }

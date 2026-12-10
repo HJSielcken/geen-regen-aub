@@ -2,7 +2,7 @@ import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 // MapLibre's worker as a bundled module chunk: Vite can't follow MapLibre's own worker URL.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { mapBounds } from 'bridge';
+import { Timeline, mapBounds } from 'bridge';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type PrecipType, type RadarResponse, type WindResponse, radar, wind } from './api';
 import { clock } from './format';
@@ -13,7 +13,6 @@ import { WindField, WindParticles, windPicture, windTimeline } from './wind';
 
 // OpenFreeMap's worldwide vector style (OpenStreetMap data), as in the app (BaseMap.kt).
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty';
-const FRAME_MS = 600;
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -25,11 +24,9 @@ const corners = (b: RadarResponse['bounds']): Corners => [
   [b.west, b.south],
 ];
 
-/** The relay's radar frames, refreshed every 5 minutes, played in a loop until paused. */
+/** The relay's radar frames, refreshed every 5 minutes. */
 function useRadarFrames() {
   const [data, setData] = useState<RadarResponse | null>(null);
-  const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(true);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -40,7 +37,6 @@ function useRadarFrames() {
           if (cancelled) return;
           setData(r);
           setFailed(false);
-          setIndex(Math.max(0, r.frames.findLastIndex((f) => f.kind === 'observed')));
           // Warm the browser cache so playing doesn't stutter.
           for (const f of r.frames) new Image().src = f.url;
         },
@@ -54,14 +50,50 @@ function useRadarFrames() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!playing || !data) return;
-    const timer = setInterval(() => setIndex((i) => (i + 1) % data.frames.length), FRAME_MS);
-    return () => clearInterval(timer);
-  }, [playing, data]);
-
-  return { data, index, setIndex, playing, setPlaying, failed };
+  return { data, failed };
 }
+
+/**
+ * The map's timeline for rain or wind: the app's own MapTimeline (through the bridge), so both play
+ * by themselves from now, hold while a graph is pressed and play on when let go, exactly as in the app.
+ * A new [frames] list starts it afresh at [start]. It only moves while [active].
+ */
+function useTimeline(mode: 'rain' | 'wind', frames: unknown[] | undefined, start: number, active = true) {
+  const timeline = useRef<Timeline | null>(null);
+  const [index, setIndex] = useState(start);
+  useEffect(() => {
+    timeline.current = frames ? new Timeline(mode, frames.length, start, true) : null;
+    setIndex(timeline.current?.index ?? 0);
+  }, [frames]);
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => {
+      const t = timeline.current;
+      if (t && t.tick(Date.now())) setIndex(t.index);
+    }, 50);
+    return () => clearInterval(timer);
+  }, [active]);
+  /** Holds frame [i] (a finger on the graph), or lets go with null and plays on. */
+  const hold = (i: number | null) => {
+    const t = timeline.current;
+    if (!t) return;
+    if (i === null) t.release();
+    else t.hold(i);
+    setIndex(t.index);
+  };
+  return { index, hold };
+}
+
+/** The radar frame closest to [time] (ms). */
+function frameAt(data: RadarResponse, time: number): number {
+  let best = 0;
+  data.frames.forEach((f, k) => {
+    if (Math.abs(Date.parse(f.time) - time) < Math.abs(Date.parse(data.frames[best].time) - time)) best = k;
+  });
+  return best;
+}
+
+const nowFrame = (data: RadarResponse | null) => (data ? Math.max(0, data.frames.findLastIndex((f) => f.kind === 'observed')) : 0);
 
 /** A MapLibre map on [container], with the place's dot as the app draws it. */
 function useMap(container: { current: HTMLDivElement | null }, lat: number, lon: number, interactive: boolean, zoom: number) {
@@ -132,20 +164,13 @@ export function RadarPreview({
 }: PlaceProps & { onOpen: () => void; /** A moment picked on the graph: hold there. */ selectedTime?: number | null }) {
   const container = useRef<HTMLDivElement>(null);
   const { map, loaded } = useMap(container, lat, lon, false, 7);
-  const { data, index, setIndex, setPlaying, failed } = useRadarFrames();
+  const { data, failed } = useRadarFrames();
+  const { index, hold } = useTimeline('rain', data?.frames, nowFrame(data));
 
   // While a moment is picked on the rain graph, show that frame; let go and the loop carries on.
   useEffect(() => {
-    if (selectedTime == null || !data) {
-      setPlaying(true);
-      return;
-    }
-    let best = 0;
-    data.frames.forEach((f, k) => {
-      if (Math.abs(Date.parse(f.time) - selectedTime) < Math.abs(Date.parse(data.frames[best].time) - selectedTime)) best = k;
-    });
-    setPlaying(false);
-    setIndex(best);
+    if (!data) return;
+    hold(selectedTime == null ? null : frameAt(data, selectedTime));
   }, [selectedTime, data]);
 
   useEffect(() => {
@@ -185,12 +210,17 @@ export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
   const streaks = useRef<HTMLCanvasElement>(null);
   const particles = useRef<WindParticles | null>(null);
   const { map, loaded } = useMap(container, lat, lon, true, 8);
-  const radarFrames = useRadarFrames();
-  const { data, index, setIndex, setPlaying, failed } = radarFrames;
+  const { data, failed } = useRadarFrames();
   const [layer, setLayer] = useState<'rain' | 'wind'>('rain');
   const [windData, setWindData] = useState<WindResponse | null>(null);
   const [windFailed, setWindFailed] = useState(false);
-  const [windIndex, setWindIndex] = useState(0);
+  // Rain and wind share one kind of timeline; only the one on show moves.
+  const rain = useTimeline('rain', data?.frames, nowFrame(data), layer === 'rain');
+  const index = rain.index;
+  const windStart = windData ? Math.max(0, windData.frames.findLastIndex((f) => Date.parse(f.time) <= Date.now())) : 0;
+  const windLine = useTimeline('wind', windData?.frames, windStart, layer === 'wind');
+  const windIndex = windLine.index;
+  const windPictures = useRef(new Map<string, string>());
 
   useEffect(() => {
     const m = map.current!;
@@ -222,10 +252,7 @@ export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
       wind().then(
         (w) => {
           if (cancelled) return;
-          setWindData((old) => {
-            if (!old) setWindIndex(Math.max(0, w.frames.findLastIndex((f) => Date.parse(f.time) <= Date.now())));
-            return w;
-          });
+          setWindData(w);
           setWindFailed(false);
         },
         () => !cancelled && setWindFailed(true),
@@ -248,7 +275,14 @@ export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
       return;
     }
     const field = new WindField(windData.bounds, windData.nx, windData.ny, frame.u, frame.v);
-    showImage(m, 'wind', windPicture(field), corners(windData.bounds), 0.7);
+    // One picture per hour, made once, so playing the hours stays smooth.
+    const key = `${windData.frames[0].time}/${windIndex}`;
+    let picture = windPictures.current.get(key);
+    if (!picture) {
+      picture = windPicture(field);
+      windPictures.current.set(key, picture);
+    }
+    showImage(m, 'wind', picture, corners(windData.bounds), 0.7);
     particles.current?.setField(field);
   }, [layer, loaded, windData, windIndex]);
 
@@ -258,26 +292,6 @@ export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
     const here = windTimeline(windData, lat, lon);
     return here.length ? here : windTimeline(windData, 52.1, 5.18);
   }, [windData, lat, lon]);
-  // Pressing or sliding along the wind graph shows that hour; let go and the map returns to now after a moment.
-  const windResume = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const selectWindHour = (i: number | null) => {
-    if (windResume.current) clearTimeout(windResume.current);
-    windResume.current = null;
-    if (i !== null) {
-      setWindIndex(i);
-      return;
-    }
-    windResume.current = setTimeout(() => {
-      setWindData((w) => {
-        if (w) setWindIndex(Math.max(0, w.frames.findLastIndex((f) => Date.parse(f.time) <= Date.now())));
-        return w;
-      });
-    }, 3000);
-  };
-  useEffect(() => () => {
-    if (windResume.current) clearTimeout(windResume.current);
-  }, []);
-
   // The graph's marker sits on the map's frame while it is a forecast within the two hours.
   const frame = data?.frames[index];
   let graphIndex: number | null = null;
@@ -288,16 +302,10 @@ export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
   }
   const selectGraph = (i: number | null) => {
     if (i === null || !graph || !data) {
-      setPlaying(true);
+      rain.hold(null);
       return;
     }
-    setPlaying(false);
-    const time = graph.startMs + i * graph.stepMinutes * 60_000;
-    let best = 0;
-    data.frames.forEach((f, k) => {
-      if (Math.abs(Date.parse(f.time) - time) < Math.abs(Date.parse(data.frames[best].time) - time)) best = k;
-    });
-    setIndex(best);
+    rain.hold(frameAt(data, graph.startMs + i * graph.stepMinutes * 60_000));
   };
 
   return (
@@ -324,7 +332,7 @@ export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
       <div class="map-sheet">
         {layer === 'wind' ? (
           windData ? (
-            <WindCard hours={windHours} selected={windIndex} onSelect={selectWindHour} />
+            <WindCard hours={windHours} selected={windIndex} onSelect={windLine.hold} />
           ) : (
             <p class="map-message">{windFailed ? 'De wind is nu niet te laden.' : 'Wind laden…'}</p>
           )

@@ -128,9 +128,10 @@ export class WindParticles {
     this.ctx = canvas.getContext('2d')!;
   }
 
+  /** The hour on show; while the timeline plays it changes under the streaks, which simply drift on. */
   setField(field: WindField | null) {
+    if (!this.field && field) this.clear();
     this.field = field;
-    this.clear();
     if (field && !this.frame) this.frame = requestAnimationFrame(this.tick);
     if (!field) this.stop();
   }

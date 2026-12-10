@@ -29,6 +29,19 @@ object WindTimeline {
     /** Top of the graph's scale in km/h: the strongest gust plus some room, at least to 7 Bft. */
     fun scaleTopKmh(maxKmh: Double): Double = max(60.0, ceil(maxKmh * 1.1 / 10.0) * 10.0)
 
+    /**
+     * Colours for the wind graph's line and area, from the map's own scale ([WindScale]): pairs of
+     * (fraction from the top of a graph whose scale ends at [topKmh], 0xRRGGBB), top first. Each
+     * colour sits at the height of its speed, so the graph reads like the map.
+     */
+    fun graphStops(topKmh: Double): List<Pair<Float, Int>> {
+        val steps = 12
+        return (0..steps).map { k ->
+            val kmh = topKmh * (steps - k) / steps
+            k.toFloat() / steps to WindScale.rgb((kmh / 3.6).toFloat())
+        }
+    }
+
     /** m/s (u eastward, v northward) to km/h. */
     fun speedKmh(u: Double, v: Double): Double = hypot(u, v) * 3.6
 

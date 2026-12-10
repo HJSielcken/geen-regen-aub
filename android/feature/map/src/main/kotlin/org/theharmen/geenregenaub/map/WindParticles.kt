@@ -37,10 +37,10 @@ internal class WindParticleView(context: Context) : View(context) {
             field = value
             invalidate()
         }
+    /** The hour on show; while the timeline plays it changes under the streaks, which simply drift on. */
     var windField: WindField? = null
         set(value) {
             field = value
-            clearTrails()
             invalidate()
         }
     var running: Boolean = false
