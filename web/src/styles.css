@@ -130,8 +130,10 @@ input { font: inherit; color: inherit; }
 .legend-mark svg { width: 12px; height: 12px; display: block; }
 /* The legend covers the graph exactly; a click closes it. */
 .graph { position: relative; }
+/* With the legend open, the graph steps aside (keeping its size) and the legend takes its place. */
+.graph.legend-shown > :not(.legend-overlay) { visibility: hidden; }
 .legend-overlay {
-  position: absolute; inset: 0; z-index: 5; background: var(--card);
+  position: absolute; inset: 0; z-index: 5; background: none;
   display: flex; flex-direction: column; justify-content: space-evenly; font-size: 13px; cursor: pointer;
 }
 .legend-row { display: flex; align-items: center; }

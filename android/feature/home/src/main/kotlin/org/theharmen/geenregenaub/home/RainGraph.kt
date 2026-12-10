@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -94,7 +95,8 @@ fun RainGraph(
     val surface = MaterialTheme.colorScheme.surfaceContainerLow
 
     Box(modifier) {
-        Column {
+        // With the legend open, the graph steps aside (keeping its size) and the legend takes its place.
+        Column(Modifier.alpha(if (legend.value) 0f else 1f)) {
             val sel = selected
             Box {
                 Text(
@@ -220,7 +222,7 @@ fun RainGraph(
             Spacer(Modifier.height(6.dp))
             TimeAxis(forecast, zone)
         }
-        // The legend lies exactly over the graph, readout and time axis; a tap closes it.
+        // The legend fills the graph's place, on the card's own background; a tap closes it.
         if (legend.value) LegendOverlay(onClose = { legend.value = false }, modifier = Modifier.matchParentSize())
     }
 }

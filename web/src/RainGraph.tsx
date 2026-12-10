@@ -99,7 +99,7 @@ export function RainGraph(props: Props) {
   const moderateLabel = Math.max(heavyLabel + 16, bandY(MODERATE) - 8);
 
   return (
-    <figure class="graph">
+    <figure class={legendOpen ? 'graph legend-shown' : 'graph'}>
       <div class="graph-readout" aria-live="polite">
         {readout}
         {legendMark && <LegendMark onClick={() => setLegend(!legendOpen)} />}
