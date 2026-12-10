@@ -134,3 +134,13 @@ export async function townAt(lat: number, lon: number): Promise<string | null> {
   const body = (await response.json()) as { response: { docs: { weergavenaam: string }[] } };
   return body.response.docs[0]?.weergavenaam ?? null;
 }
+
+export interface WindResponse {
+  bounds: { north: number; south: number; east: number; west: number };
+  nx: number;
+  ny: number;
+  frames: { time: string; u: number[]; v: number[] }[];
+  attribution: string;
+}
+
+export const wind = () => relay<WindResponse>('/v1/wind');
