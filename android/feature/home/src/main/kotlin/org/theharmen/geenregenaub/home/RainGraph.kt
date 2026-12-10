@@ -128,9 +128,21 @@ fun RainGraph(
                         .height(graphHeight)
                         .semantics { contentDescription = summary }
                         .pointerInput(forecast) {
-                            detectTapGestures { offset ->
-                                val index = SmoothCurve.nearestIndex(offset.x, size.width.toFloat(), values.size)
-                                select(if (currentSelected == index) null else index)
+                            if (report != null) {
+                                // Steered (the radar map follows): hold the moment while the finger is
+                                // down, let go and the map plays on.
+                                detectTapGestures(
+                                    onPress = { offset ->
+                                        select(SmoothCurve.nearestIndex(offset.x, size.width.toFloat(), values.size))
+                                        tryAwaitRelease()
+                                        select(null)
+                                    },
+                                )
+                            } else {
+                                detectTapGestures { offset ->
+                                    val index = SmoothCurve.nearestIndex(offset.x, size.width.toFloat(), values.size)
+                                    select(if (currentSelected == index) null else index)
+                                }
                             }
                         }
                         .pointerInput(forecast) {
@@ -139,6 +151,8 @@ fun RainGraph(
                                 onDragStart = { offset ->
                                     select(SmoothCurve.nearestIndex(offset.x, size.width.toFloat(), values.size))
                                 },
+                                onDragEnd = { if (report != null) select(null) },
+                                onDragCancel = { if (report != null) select(null) },
                             ) { change, _ ->
                                 change.consume()
                                 select(SmoothCurve.nearestIndex(change.position.x, size.width.toFloat(), values.size))

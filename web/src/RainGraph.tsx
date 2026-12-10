@@ -114,16 +114,23 @@ export function RainGraph(props: Props) {
             onPointerDown={(e) => {
               dragging.current = true;
               const i = indexAt(e);
-              select(sel === i && e.pointerType !== 'mouse' ? null : i);
+              // Steered (the radar map follows): hold while pressed, let go and the map plays on.
+              select(!steered && sel === i && e.pointerType !== 'mouse' ? null : i);
             }}
             onPointerMove={(e) => {
               if (dragging.current || e.pointerType === 'mouse') select(indexAt(e));
             }}
-            onPointerUp={() => (dragging.current = false)}
-            onPointerCancel={() => (dragging.current = false)}
+            onPointerUp={(e) => {
+              dragging.current = false;
+              if (steered && e.pointerType !== 'mouse') select(null);
+            }}
+            onPointerCancel={() => {
+              dragging.current = false;
+              if (steered) select(null);
+            }}
             onPointerLeave={(e) => {
               dragging.current = false;
-              if (e.pointerType === 'mouse' && !steered) select(null);
+              if (e.pointerType === 'mouse') select(null);
             }}
           >
             <defs>
