@@ -25,6 +25,10 @@ Coordinates are rounded to about 1 km and points outside the Netherlands are ref
 - If the newest KNMI forecast is older than 20 minutes (KNMI files arrive some minutes after their radar time), or the point is outside the radar image, the
   relay asks Open-Meteo instead (cached per point for 5 minutes). If that fails too, it serves the
   old KNMI forecast marked `"stale": true`, up to 2 hours old; after that it answers 503.
+- The wind map (`GET /v1/wind`) asks Open-Meteo for the hourly 10 m wind on a 0.5° grid of 589
+  points (Netherlands and around) in one request, only when someone opens the wind map and the last
+  answer is over 2 hours old. Open-Meteo counts each point as a call, so that stays under about
+  7,000 of its 10,000 free calls a day.
 - Run a single uvicorn worker (the default here): each worker would poll KNMI on its own.
 
 To check the key and the decoding on the server against a real file:

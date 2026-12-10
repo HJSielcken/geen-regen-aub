@@ -18,6 +18,8 @@ from fastapi.middleware.gzip import GZipMiddleware
 from .config import Settings
 from .forecast import KNMI_ATTRIBUTION, ForecastService, NoForecast
 from .frames import PALETTE, THRESHOLDS
+from .wind import OpenMeteoWind, WindError, WindService
+from .wind import body as wind_body
 
 SECRET_HEADER = "X-Geenregen-Key"
 
@@ -27,11 +29,15 @@ NL_LON = (0.0, 10.9)
 
 
 def create_app(
-    settings: Settings | None = None, service: ForecastService | None = None, background: bool = True
+    settings: Settings | None = None,
+    service: ForecastService | None = None,
+    background: bool = True,
+    wind: WindService | None = None,
 ) -> FastAPI:
     """`background=False` skips the KNMI poller thread (tests)."""
     settings = settings or Settings.from_env()
     service = service or ForecastService(settings)
+    wind = wind or WindService(OpenMeteoWind(settings.open_meteo_url))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -63,6 +69,7 @@ def create_app(
             "knmi_issued_at": None if radar is None else radar.issued_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "last_knmi_error": service.last_knmi_error,
             "last_open_meteo_error": service.last_open_meteo_error,
+            "last_wind_error": wind.last_error,
         }
 
     @app.get("/v1/rain", dependencies=[Depends(require_secret)])
@@ -108,6 +115,16 @@ def create_app(
             raise HTTPException(status_code=404, detail="Unknown or expired frame")
         # A frame id names one issue and one time, so its picture never changes.
         return Response(frame.png, media_type="image/png", headers={"Cache-Control": "max-age=86400, immutable"})
+
+    @app.get("/v1/wind", dependencies=[Depends(require_secret)])
+    def wind_grid(response: Response) -> dict:
+        """Wind grid for the animated wind map. The response shape is documented in docs/api.md."""
+        try:
+            grid = wind.grid()
+        except WindError as error:
+            raise HTTPException(status_code=503, detail=str(error)) from error
+        response.headers["Cache-Control"] = "max-age=600"
+        return wind_body(grid, wind.now())
 
     return app
 

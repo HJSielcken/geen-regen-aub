@@ -28,6 +28,7 @@ import org.theharmen.geenregenaub.data.Place
 import org.theharmen.geenregenaub.data.RefreshResult
 import org.theharmen.geenregenaub.data.radar.RadarFrames
 import org.theharmen.geenregenaub.data.weather.WeatherData
+import org.theharmen.geenregenaub.data.wind.WindForecast
 import org.theharmen.geenregenaub.domain.RainForecast
 import org.theharmen.geenregenaub.domain.WeatherForecast
 import java.time.Duration
@@ -35,7 +36,17 @@ import java.time.Instant
 import java.util.Locale
 import kotlin.math.abs
 
+/** What the big map shows. */
+enum class MapLayer { RAIN, WIND }
+
 data class RadarMapState(
+    val layer: MapLayer = MapLayer.RAIN,
+    /** The wind forecast for the wind map, hourly; null until it is loaded. */
+    val wind: WindForecast? = null,
+    /** The hour of [wind] on show. */
+    val windIndex: Int = 0,
+    val windLoading: Boolean = false,
+    val windFailed: Boolean = false,
     val frames: RadarFrames? = null,
     /** Decoded pictures by frame index; frames still downloading are missing. */
     val images: Map<Int, Bitmap> = emptyMap(),
@@ -89,6 +100,8 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
     private val forecasts = GeenRegenData.forecastRepository(application)
     private val places = GeenRegenData.placeRepository(application)
     private val weather = WeatherData.repository(application)
+    private val windRepository = GeenRegenData.windRepository
+    private var windJob: Job? = null
     private var pointJob: Job? = null
 
     private val _state = MutableStateFlow(RadarMapState())
@@ -243,9 +256,52 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
         _state.update { it.copy(savedName = null) }
     }
 
+    /** Switches between the rain radar and the wind map; the wind is loaded the first time. */
+    fun showLayer(layer: MapLayer) {
+        if (_state.value.layer == layer) return
+        _state.update { it.copy(layer = layer) }
+        when (layer) {
+            MapLayer.WIND -> {
+                resumeJob?.cancel()
+                pause()
+                if (_state.value.wind == null) loadWind()
+            }
+            MapLayer.RAIN -> resume()
+        }
+    }
+
+    fun loadWind() {
+        if (windJob?.isActive == true) return
+        if (!windRepository.isAvailable) {
+            _state.update { it.copy(windFailed = true) }
+            return
+        }
+        windJob = viewModelScope.launch {
+            _state.update { it.copy(windLoading = true, windFailed = false) }
+            try {
+                val forecast = windRepository.forecast()
+                val now = Instant.now()
+                val index = forecast.frames.indices.minByOrNull {
+                    abs(Duration.between(forecast.frames[it].time, now).seconds)
+                } ?: 0
+                _state.update { it.copy(wind = forecast, windIndex = index, windLoading = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(windLoading = false, windFailed = it.wind == null) }
+            }
+        }
+    }
+
+    /** Shows hour [index] of the wind forecast. */
+    fun selectWindHour(index: Int) {
+        val count = _state.value.wind?.frames?.size ?: return
+        _state.update { it.copy(windIndex = index.coerceIn(0, count - 1)) }
+    }
+
     /** Starts the animation once, when the first picture is in. */
     fun autoplay() {
-        if (autoplayed || !_state.value.isReady) return
+        if (autoplayed || !_state.value.isReady || _state.value.layer != MapLayer.RAIN) return
         autoplayed = true
         if (playJob?.isActive != true) play()
     }
@@ -253,6 +309,7 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
     private fun resume() {
         resumeJob?.cancel()
         resumeJob = null
+        if (_state.value.layer != MapLayer.RAIN) return
         if (playJob?.isActive != true && _state.value.isReady) play()
     }
 
