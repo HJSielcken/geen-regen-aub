@@ -16,6 +16,10 @@ class Settings:
     open_meteo_url: str = "https://api.open-meteo.com/v1/forecast"
     # How often the relay asks KNMI whether a new radar file exists.
     poll_seconds: int = 60
+    # The web app's password; empty turns the web app off. See web.py.
+    web_password: str = ""
+    # The built web page (web/dist); the Docker image puts it here.
+    web_dir: str = "/app/web"
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> Settings:
@@ -28,4 +32,6 @@ class Settings:
             knmi_base_url=env.get("KNMI_BASE_URL", cls.knmi_base_url).rstrip("/"),
             open_meteo_url=env.get("OPEN_METEO_URL", cls.open_meteo_url),
             poll_seconds=max(15, int(env.get("KNMI_POLL_SECONDS", cls.poll_seconds))),
+            web_password=env.get("WEB_PASSWORD", "").strip(),
+            web_dir=env.get("WEB_DIR", cls.web_dir),
         )
