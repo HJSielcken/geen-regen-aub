@@ -11,7 +11,7 @@ fun RainForecast.remainingAt(now: Instant): RainForecast? {
     val passed = (0 until intensities.size).count { !timeOf(it + 1).isAfter(now) }
     if (passed >= intensities.size) return null
     if (passed == 0) return this
-    return copy(issuedAt = timeOf(passed), intensities = intensities.drop(passed))
+    return copy(issuedAt = timeOf(passed), intensities = intensities.drop(passed), types = types.drop(passed))
 }
 
 /** The big, glanceable answer: "Droog", "Regen over 25 min", "Het regent nu". */

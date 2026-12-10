@@ -17,7 +17,8 @@ from fastapi.middleware.gzip import GZipMiddleware
 
 from .config import Settings
 from .forecast import KNMI_ATTRIBUTION, ForecastService, NoForecast
-from .frames import PALETTE, THRESHOLDS
+from .frames import RAIN_COLORS, THRESHOLDS, TYPE_COLORS
+from .precip import NAMES
 from .wind import OpenMeteoWind, WindError, WindService
 from .wind import body as wind_body
 
@@ -47,7 +48,7 @@ def create_app(
         yield
         service.stop()
 
-    app = FastAPI(title="Geen regen aub relay", version="0.3.1", docs_url=None, redoc_url=None, lifespan=lifespan)
+    app = FastAPI(title="Geen regen aub relay", version="0.4.0", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.state.forecast = service
     # The JSON answers shrink to about a fifth; the app's HTTP client unpacks them transparently.
     app.add_middleware(GZipMiddleware, minimum_size=1000)
@@ -70,6 +71,7 @@ def create_app(
             "last_knmi_error": service.last_knmi_error,
             "last_open_meteo_error": service.last_open_meteo_error,
             "last_wind_error": wind.last_error,
+            "last_precip_error": service.last_precip_error,
         }
 
     @app.get("/v1/rain", dependencies=[Depends(require_secret)])
@@ -102,9 +104,11 @@ def create_app(
             "interval_minutes": 5,
             "frames": [{"time": _iso(f.time), "kind": f.kind, "url": f"/v1/radar/{f.id}.png"} for f in frames],
             "legend": [
-                {"min_mm_per_hour": low, "color": "#{:02x}{:02x}{:02x}{:02x}".format(*rgba)}
-                for low, rgba in zip(THRESHOLDS, PALETTE[1:], strict=True)
+                {"min_mm_per_hour": low, "color": _hex(rgba)} for low, rgba in zip(THRESHOLDS, RAIN_COLORS, strict=True)
             ],
+            "type_legend": {
+                name: [_hex(rgba) for rgba in colors] for name, colors in zip(NAMES, TYPE_COLORS, strict=True)
+            },
             "attribution": KNMI_ATTRIBUTION,
         }
 
@@ -127,6 +131,10 @@ def create_app(
         return wind_body(grid, wind.now())
 
     return app
+
+
+def _hex(rgba) -> str:
+    return "#{:02x}{:02x}{:02x}{:02x}".format(*rgba)
 
 
 def _iso(t) -> str:

@@ -38,7 +38,7 @@ def test_png_round_trips():
     width, height, pixels = _decode_png(encode_png(classes))
     assert (width, height) == (3, 2)
     assert (pixels == classes).all()
-    assert len(PALETTE) == 9
+    assert len(PALETTE) == 33  # dry, then 8 classes each for rain, sleet, snow and hail
 
 
 def test_frames_cover_the_netherlands_and_put_rain_in_the_right_place():

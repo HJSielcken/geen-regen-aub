@@ -31,10 +31,12 @@ class KnmiClient:
         self._settings = settings
         self._client = client or httpx.Client(timeout=20.0)
 
-    @property
-    def _dataset_url(self) -> str:
+    def _dataset_url(self, dataset: str | None = None, version: str | None = None) -> str:
+        """The radar dataset from the settings, or another KNMI dataset."""
         s = self._settings
-        return f"{s.knmi_base_url}/datasets/{s.knmi_dataset}/versions/{s.knmi_dataset_version}"
+        dataset = dataset or s.knmi_dataset
+        version = version or (s.knmi_dataset_version if dataset == s.knmi_dataset else "1.0")
+        return f"{s.knmi_base_url}/datasets/{dataset}/versions/{version}"
 
     def _get(self, url: str, params: dict | None = None) -> dict:
         try:
@@ -49,10 +51,10 @@ class KnmiClient:
             raise KnmiError(f"KNMI request failed: HTTP {response.status_code} {response.text[:200]}")
         return response.json()
 
-    def latest_files(self, count: int = 1) -> list[KnmiFile]:
-        """Newest files of the configured dataset, newest first."""
+    def latest_files(self, count: int = 1, dataset: str | None = None, version: str | None = None) -> list[KnmiFile]:
+        """Newest files of the configured dataset (or `dataset`), newest first."""
         data = self._get(
-            f"{self._dataset_url}/files",
+            f"{self._dataset_url(dataset, version)}/files",
             params={"maxKeys": count, "orderBy": "created", "sorting": "desc"},
         )
         return [
@@ -60,14 +62,14 @@ class KnmiClient:
             for f in data.get("files", [])
         ]
 
-    def download_url(self, filename: str) -> str:
+    def download_url(self, filename: str, dataset: str | None = None, version: str | None = None) -> str:
         """A short-lived URL to download one file."""
-        data = self._get(f"{self._dataset_url}/files/{filename}/url")
+        data = self._get(f"{self._dataset_url(dataset, version)}/files/{filename}/url")
         return data["temporaryDownloadUrl"]
 
-    def download(self, filename: str) -> bytes:
+    def download(self, filename: str, dataset: str | None = None, version: str | None = None) -> bytes:
         """The file's content. The temporary URL is pre-signed, so it gets no Authorization header."""
-        url = self.download_url(filename)
+        url = self.download_url(filename, dataset, version)
         try:
             response = self._client.get(url, timeout=60.0)
         except httpx.HTTPError as error:

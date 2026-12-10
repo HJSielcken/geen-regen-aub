@@ -17,9 +17,11 @@ DE_BILT = (52.10, 5.18)
 class FakeKnmi:
     """Serves the KNMI listing, download URL and file through httpx.MockTransport."""
 
-    def __init__(self, files: dict[str, bytes]):
+    def __init__(self, files: dict[str, bytes], extra: dict[str, dict[str, bytes]] | None = None):
         self.files = files
         self.current = next(iter(files))
+        # Other datasets (hail, station observations): dataset name -> {filename: content}; newest last.
+        self.extra = extra or {}
         self.downloads = 0
         self.fail = False
 
@@ -27,6 +29,17 @@ class FakeKnmi:
         if self.fail:
             return httpx.Response(500, text="down")
         path = request.url.path
+        dataset = path.split("/datasets/")[1].split("/")[0] if "/datasets/" in path else None
+        if dataset in ("radar_hail_warning_5min", "10-minute-in-situ-meteorological-observations"):
+            files = self.extra.get(dataset, {})
+            if path.endswith("/files"):
+                return httpx.Response(200, json={"files": [{"filename": n} for n in list(files)[-1:]]})
+            if path.endswith("/url"):
+                name = path.split("/")[-2]
+                return httpx.Response(200, json={"temporaryDownloadUrl": f"https://download.test/{dataset}/{name}"})
+        if request.url.host == "download.test" and path.count("/") == 2:
+            dataset, name = path.lstrip("/").split("/")
+            return httpx.Response(200, content=self.extra[dataset][name])
         if path.endswith("/files"):
             return httpx.Response(200, json={"files": [{"filename": self.current}]})
         if path.endswith("/url"):

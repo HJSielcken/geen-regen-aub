@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import org.theharmen.geenregenaub.data.CachedForecast
 import org.theharmen.geenregenaub.data.Place
 import org.theharmen.geenregenaub.domain.ForecastSource
+import org.theharmen.geenregenaub.domain.PrecipType
 import org.theharmen.geenregenaub.domain.RainForecast
 import java.time.Duration
 import java.time.Instant
@@ -28,6 +29,8 @@ internal object StoredJson {
         val stale: Boolean,
         val attribution: String,
         val demo: Boolean = false,
+        /** PrecipType names per step, null for rain/unknown; empty for forecasts without types. */
+        val types: List<String?> = emptyList(),
     )
 
     private fun Place.stored() = StoredPlace(name, lat, lon, isCurrentLocation)
@@ -58,6 +61,7 @@ internal object StoredJson {
             stale = value.stale,
             attribution = value.attribution,
             demo = value.isDemo,
+            types = value.forecast.types.map { it?.name },
         ),
     )
 
@@ -69,6 +73,7 @@ internal object StoredJson {
                 step = Duration.ofSeconds(s.stepSeconds),
                 intensities = s.intensities,
                 source = ForecastSource.entries.firstOrNull { it.name == s.source } ?: ForecastSource.KNMI,
+                types = s.types.map { name -> PrecipType.entries.firstOrNull { it.name == name } },
             ),
             place = s.place.place(),
             fetchedAt = Instant.ofEpochMilli(s.fetchedAtEpochMillis),

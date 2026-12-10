@@ -22,6 +22,7 @@ from dataclasses import dataclass
 import numpy as np
 from pyproj import Proj
 
+from .precip import classify
 from .radar import Grid, Step, km_per_unit
 
 EARTH_RADIUS = 6378137.0
@@ -30,9 +31,8 @@ UPSCALE = 3
 
 # Upper edges (mm/h) of each colour class; class 0 is dry and fully transparent.
 THRESHOLDS = (0.1, 0.5, 1.0, 2.5, 5.0, 10.0, 20.0, 50.0)
-# RGBA per class, from drizzle (soft blue) to cloudburst (magenta). Matches the app's rain blues.
-PALETTE = (
-    (0, 0, 0, 0),
+# RGBA per rain class, from drizzle (soft blue) to cloudburst (magenta). Matches the app's rain blues.
+RAIN_COLORS = (
     (141, 184, 245, 150),
     (110, 160, 240, 175),
     (61, 127, 224, 195),
@@ -42,6 +42,42 @@ PALETTE = (
     (200, 30, 140, 245),
     (255, 120, 40, 250),
 )
+# The same classes for sleet (pink), snow (white to lavender grey) and hail (yellow to amber).
+SLEET_COLORS = (
+    (250, 200, 225, 160),
+    (244, 175, 210, 175),
+    (236, 150, 195, 190),
+    (226, 122, 180, 205),
+    (214, 95, 165, 215),
+    (198, 70, 150, 225),
+    (178, 48, 135, 235),
+    (150, 30, 115, 245),
+)
+SNOW_COLORS = (
+    (228, 232, 252, 205),
+    (210, 216, 248, 212),
+    (192, 199, 242, 218),
+    (172, 178, 232, 224),
+    (150, 155, 220, 230),
+    (128, 132, 205, 236),
+    (106, 108, 188, 242),
+    (86, 86, 168, 248),
+)
+HAIL_COLORS = (
+    (255, 236, 110, 220),
+    (255, 226, 80, 225),
+    (255, 214, 50, 230),
+    (250, 200, 30, 235),
+    (245, 185, 20, 240),
+    (238, 168, 10, 245),
+    (228, 150, 0, 250),
+    (215, 130, 0, 255),
+)
+# Colours per precipitation type, in the order of precip.RAIN, SLEET, SNOW, HAIL.
+TYPE_COLORS = (RAIN_COLORS, SLEET_COLORS, SNOW_COLORS, HAIL_COLORS)
+CLASSES = len(THRESHOLDS)
+# PNG palette: 0 is dry and fully transparent, then CLASSES entries per type: type * CLASSES + class.
+PALETTE = ((0, 0, 0, 0),) + tuple(c for colors in TYPE_COLORS for c in colors)
 
 
 @dataclass(frozen=True)
@@ -115,28 +151,41 @@ class FrameRenderer:
         self._stride = grid.columns + 2
         self._index = row * self._stride + col  # flat index of the top-left neighbour
 
-    def _sample(self, field: np.ndarray) -> np.ndarray:
-        """Bilinear sample of a (rows, columns) field at every output pixel."""
+    def _sample(self, field: np.ndarray, at: np.ndarray | None = None) -> np.ndarray:
+        """Bilinear sample of a (rows, columns) field at every output pixel, or at flat indices `at`."""
         f = np.pad(field.astype(np.float32), 1, mode="edge").ravel()
         i, fx, fy = self._index, self._fx, self._fy
+        if at is not None:
+            i, fx, fy = i.ravel()[at], fx.ravel()[at], fy.ravel()[at]
         top = f[i] * (1 - fx) + f[i + 1] * fx
         bottom = f[i + self._stride] * (1 - fx) + f[i + self._stride + 1] * fx
         return top * (1 - fy) + bottom * fy
 
-    def classes(self, step: Step) -> np.ndarray:
-        """Colour class per output pixel (uint8, 0 = dry or no data)."""
+    def classes(self, step: Step, wet_bulb: np.ndarray | None = None, hail: np.ndarray | None = None) -> np.ndarray:
+        """Palette index per output pixel (uint8, 0 = dry or no data).
+
+        `wet_bulb` (°C per grid cell) splits rain, sleet and snow; `hail` (bool per grid cell) marks
+        hail. Without them everything wet is rain.
+        """
         raw = step.raw
         mm = np.maximum(0.0, (step.scale * raw.astype(np.float64) + step.offset) * step.per_hour)
         missing = np.isin(raw, list(step.missing)) if step.missing else np.zeros(raw.shape, dtype=bool)
         mm[missing] = 0.0
         out = np.digitize(self._sample(_smooth(mm)), THRESHOLDS).astype(np.uint8)
+        if wet_bulb is not None or hail is not None:
+            wet = np.flatnonzero((out > 0) & self._inside)  # only wet pixels need a type
+            kind = classify(
+                None if wet_bulb is None else self._sample(wet_bulb, wet),
+                np.zeros(wet.shape, dtype=bool) if hail is None else self._sample(hail, wet) > 0.5,
+            )
+            out.ravel()[wet] += kind * CLASSES
         out[~self._inside] = 0
         if missing.any():
             out[self._sample(missing) > 0.5] = 0
         return out
 
-    def png(self, step: Step) -> bytes:
-        return encode_png(self.classes(step))
+    def png(self, step: Step, wet_bulb: np.ndarray | None = None, hail: np.ndarray | None = None) -> bytes:
+        return encode_png(self.classes(step, wet_bulb, hail))
 
 
 def _smooth(field: np.ndarray) -> np.ndarray:

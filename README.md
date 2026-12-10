@@ -27,6 +27,10 @@ KNMI Open Data API ──(API key)──> relay (BrooklynServer, Docker)
 
 - Radar nowcast: [KNMI radar_forecast 2.0](https://dataplatform.knmi.nl/dataset/radar-forecast-2-0),
   CC BY 4.0. The app shows "Radardata: KNMI, CC BY 4.0" wherever the data appears.
+- Snow and sleet: wet-bulb temperature from KNMI's
+  [10-minute station observations](https://dataplatform.knmi.nl/dataset/10-minute-in-situ-meteorological-observations-1-0),
+  CC BY 4.0. Hail: KNMI's [radar hail probability](https://dataplatform.knmi.nl/dataset/radar-hail-warning-5min-1-0),
+  CC BY 4.0. Both come through the relay with the same KNMI key and colour the radar map and graph.
 - Fallback: [Open-Meteo](https://open-meteo.com/), CC BY 4.0, free non-commercial tier.
 - Weather forecast (temperature, sky, wind; hour by hour and day by day): [Open-Meteo](https://open-meteo.com/),
   CC BY 4.0, fetched straight from the phone (coordinates rounded to ~1 km). The relay is not involved.
