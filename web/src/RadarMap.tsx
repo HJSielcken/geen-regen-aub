@@ -35,6 +35,13 @@ export function RadarMap({ lat, lon }: Props) {
       center: [lon, lat],
       zoom: 7.5,
       attributionControl: { compact: true },
+      // Page scrolling wins: on a phone the map pans with two fingers, on a computer it zooms with Ctrl + scroll.
+      cooperativeGestures: true,
+      locale: {
+        'CooperativeGesturesHandler.WindowsHelpText': 'Gebruik Ctrl + scrollen om in te zoomen op de kaart',
+        'CooperativeGesturesHandler.MacHelpText': 'Gebruik ⌘ + scrollen om in te zoomen op de kaart',
+        'CooperativeGesturesHandler.MobileHelpText': 'Gebruik twee vingers om de kaart te verschuiven',
+      },
     });
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     m.on('load', () => setLoaded(true));
