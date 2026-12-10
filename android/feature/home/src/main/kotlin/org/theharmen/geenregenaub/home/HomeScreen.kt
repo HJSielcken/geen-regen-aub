@@ -67,6 +67,7 @@ import org.theharmen.geenregenaub.data.isSameSpot
 import org.theharmen.geenregenaub.domain.ForecastSource
 import org.theharmen.geenregenaub.domain.Headline
 import org.theharmen.geenregenaub.domain.Intensity
+import org.theharmen.geenregenaub.domain.PrecipType
 import org.theharmen.geenregenaub.domain.RainForecast
 import org.theharmen.geenregenaub.domain.Verdict
 import org.theharmen.geenregenaub.domain.VerdictText
@@ -460,7 +461,7 @@ private fun ForecastSection(cached: CachedForecast, now: Instant, zone: ZoneId) 
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))
-            Legend()
+            Legend(remaining.typesFalling() - PrecipType.RAIN)
         }
     }
 }
@@ -509,14 +510,33 @@ private fun graphSummary(forecast: RainForecast, headline: String, detail: Strin
     return if (max < Intensity.LIGHT.minMmPerHour) {
         "$headline. $detail."
     } else {
-        "$headline. $detail. Hoogste intensiteit ${mmPerHour(max)}."
+        val others = forecast.typesFalling() - PrecipType.RAIN
+        val kinds = if (others.isEmpty()) "" else " Met ${others.joinToString(" en ") { it.dutch }}."
+        "$headline. $detail. Hoogste intensiteit ${mmPerHour(max)}.$kinds"
     }
 }
 
-/** Colour scale from drizzle to downpour, matching the graph's shading. */
+/**
+ * Colour scale from drizzle to downpour, matching the graph's shading, plus a swatch for each of
+ * sleet, snow and hail that the forecast holds.
+ */
 @Composable
-private fun Legend() {
+private fun Legend(others: Set<PrecipType>) {
     val label = MaterialTheme.colorScheme.onSurfaceVariant
+    if (others.isNotEmpty()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(bottom = 8.dp),
+        ) {
+            for (type in listOf(PrecipType.RAIN) + others) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.Canvas(Modifier.size(10.dp)) { drawCircle(shades(type).second) }
+                    Text(type.dutch, style = MaterialTheme.typography.labelMedium, color = label)
+                }
+            }
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("licht", style = MaterialTheme.typography.labelMedium, color = label)
         androidx.compose.foundation.Canvas(

@@ -66,6 +66,7 @@ rounded point back. Apps may round before sending too, which also makes caching 
 | `series` | array | Exactly 25 entries, 5 minutes apart, from `issued_at` to `issued_at` + 120 min, oldest first. |
 | `series[].time` | ISO 8601 UTC string | The moment the value applies to. |
 | `series[].mm_per_hour` | number ≥ 0 | Precipitation intensity, rounded to 0.1. KNMI's 5-minute amounts are converted to an hourly rate (× 12). |
+| `series[].type` | `"rain"`, `"sleet"`, `"snow"`, `"hail"`, `null`, or absent | What falls (added in v1.1). `null` when the step is dry. Absent when the relay cannot tell (no station or hail data, or `source` is `open-meteo`): treat that as rain. See "Precipitation type" below. |
 | `summary.raining_now` | boolean | `series[0].mm_per_hour >= 0.1`. |
 | `summary.rain_starts_at` | string or `null` | First `time` with `mm_per_hour >= 0.1` (equals `issued_at` when it rains now); `null` if no rain in the next 2 hours. |
 | `summary.rain_ends_at` | string or `null` | First `time` after `rain_starts_at` with `mm_per_hour < 0.1`; `null` if there is no rain, or it does not stop within 2 hours. |
@@ -75,6 +76,17 @@ rounded point back. Apps may round before sending too, which also makes caching 
 | `attribution` | string | Show this text near the radar data (KNMI's CC BY 4.0 licence). For Open-Meteo it is `"Weather data: Open-Meteo.com, CC BY 4.0"`. |
 
 All times are UTC with a `Z` suffix; the app converts to local time.
+
+### Precipitation type
+
+- **Snow and sleet** come from the wet-bulb temperature, worked out from temperature and humidity at
+  the KNMI stations ([10-minute in-situ observations](https://dataplatform.knmi.nl/dataset/10-minute-in-situ-meteorological-observations-1-0),
+  CC BY 4.0) and spread over the radar grid. Below 1 °C wet-bulb it is snow, below 2 °C sleet, else
+  rain. The newest observation is used for all 25 steps.
+- **Hail** comes from KNMI's [radar hail probability](https://dataplatform.knmi.nl/dataset/radar-hail-warning-5min-1-0)
+  (CC BY 4.0, every 5 minutes): a cell has hail from 50 %. That is a measurement; forecast steps get
+  hail where at least 5 mm/h is forecast within 3 km of hail now, plus 0.5 km per minute ahead (at
+  most 40 km).
 
 Suggested intensity bands for the app (not part of the response):
 
@@ -121,6 +133,7 @@ file the relay saw) and then the current 2-hour forecast, oldest first.
     { "time": "2026-11-02T21:05:00Z", "kind": "forecast", "url": "/v1/radar/202611022100-202611022105.png" }
   ],
   "legend": [ { "min_mm_per_hour": 0.1, "color": "#8db8f596" } ],
+  "type_legend": { "rain": ["#8db8f596"], "sleet": ["#fac8e1a0"], "snow": ["#e4e8fccd"], "hail": ["#ffec6edc"] },
   "attribution": "Radardata: KNMI, CC BY 4.0"
 }
 ```
@@ -131,7 +144,9 @@ file the relay saw) and then the current 2-hour forecast, oldest first.
   before it is cut into the legend's classes, so bands have smooth edges. Draw them with linear
   resampling.
 - `kind` is `observed` for measured rain (the past hour and the current +0 step), `forecast` after.
-- `legend` lists the colour classes from light to heavy; `color` is `#rrggbbaa`.
+- `legend` lists the rain colour classes from light to heavy; `color` is `#rrggbbaa`.
+- `type_legend` (added in v1.1) gives the colours of the same classes (same `min_mm_per_hour`, same
+  order) for each precipitation type: the frames draw sleet, snow and hail in their own colours.
 - `Cache-Control: max-age=60`. 503 when there is no KNMI file yet or the newest is over 2 hours old
   (the map has no Open-Meteo fallback).
 

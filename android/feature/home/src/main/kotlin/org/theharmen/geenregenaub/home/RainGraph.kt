@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.theharmen.geenregenaub.domain.Intensity
+import org.theharmen.geenregenaub.domain.PrecipType
 import org.theharmen.geenregenaub.domain.RainForecast
 import org.theharmen.geenregenaub.domain.SmoothCurve
 import org.theharmen.geenregenaub.ui.theme.GeenRegenColors
@@ -87,7 +89,13 @@ fun RainGraph(
         Text(
             text = if (sel != null && sel in values.indices) {
                 "${clock.format(forecast.timeOf(sel).atZone(zone))} · ${
-                    if (values[sel] < Intensity.LIGHT.minMmPerHour) "droog" else mmPerHour(values[sel])
+                    if (values[sel] < Intensity.LIGHT.minMmPerHour) {
+                        "droog"
+                    } else {
+                        forecast.typeAt(sel).let { type ->
+                            if (type == PrecipType.RAIN) mmPerHour(values[sel]) else "${type.dutch} · ${mmPerHour(values[sel])}"
+                        }
+                    }
                 }"
             } else {
                 " "
@@ -158,21 +166,29 @@ fun RainGraph(
                         lineTo(xs.first(), size.height)
                         close()
                     }
-                    // Colour follows height: light rain at the bottom, heavy rain at the top.
-                    val brush = Brush.verticalGradient(
-                        0f to GeenRegenColors.RainHeavy,
-                        (yOf(Intensity.HEAVY.minMmPerHour) / size.height) to GeenRegenColors.RainHeavy,
-                        (yOf(Intensity.MODERATE.minMmPerHour) / size.height) to GeenRegenColors.RainModerate,
-                        1f to GeenRegenColors.RainLight,
-                        startY = 0f,
-                        endY = size.height,
-                    )
-                    drawPath(area, brush, alpha = 0.55f)
-                    drawPath(
-                        line,
-                        brush,
-                        style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                    )
+                    // Colour follows height (light at the bottom, heavy at the top) and what falls:
+                    // each run of rain, sleet, snow or hail gets its own colours.
+                    for ((type, run) in forecast.typeRuns()) {
+                        val (light, moderate, heavy) = shades(type)
+                        val brush = Brush.verticalGradient(
+                            0f to heavy,
+                            (yOf(Intensity.HEAVY.minMmPerHour) / size.height) to heavy,
+                            (yOf(Intensity.MODERATE.minMmPerHour) / size.height) to moderate,
+                            1f to light,
+                            startY = 0f,
+                            endY = size.height,
+                        )
+                        val left = if (run.first == 0) -step else xs[run.first] - step / 2
+                        val right = if (run.last == values.lastIndex) size.width + step else xs[run.last] + step / 2
+                        clipRect(left = left, top = -step, right = right, bottom = size.height + step) {
+                            drawPath(area, brush, alpha = 0.55f)
+                            drawPath(
+                                line,
+                                brush,
+                                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                            )
+                        }
+                    }
                 }
                 selected?.takeIf { it in values.indices }?.let { i ->
                     val x = xs[i]
@@ -236,3 +252,11 @@ private fun TimeAxis(forecast: RainForecast, zone: ZoneId) {
 }
 
 private const val SCALE_MIN_TOP = 20.0
+
+/** Light, moderate and heavy colour for what falls; they match the radar map. */
+fun shades(type: PrecipType): Triple<Color, Color, Color> = when (type) {
+    PrecipType.RAIN -> Triple(GeenRegenColors.RainLight, GeenRegenColors.RainModerate, GeenRegenColors.RainHeavy)
+    PrecipType.SLEET -> Triple(GeenRegenColors.SleetLight, GeenRegenColors.SleetModerate, GeenRegenColors.SleetHeavy)
+    PrecipType.SNOW -> Triple(GeenRegenColors.SnowLight, GeenRegenColors.SnowModerate, GeenRegenColors.SnowHeavy)
+    PrecipType.HAIL -> Triple(GeenRegenColors.HailLight, GeenRegenColors.HailModerate, GeenRegenColors.HailHeavy)
+}

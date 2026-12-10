@@ -9,6 +9,7 @@ import org.theharmen.geenregenaub.data.api.RainResponseJson
 import org.theharmen.geenregenaub.data.places.PdokPlaceSearch
 import org.theharmen.geenregenaub.data.store.StoredJson
 import org.theharmen.geenregenaub.domain.ForecastSource
+import org.theharmen.geenregenaub.domain.PrecipType
 import java.time.Duration
 import java.time.Instant
 
@@ -38,6 +39,30 @@ class ParsingTest {
         assertEquals(1.8, forecast.intensities[3], 0.0)
         assertEquals(ForecastSource.KNMI, forecast.source)
         assertEquals("Radardata: KNMI, CC BY 4.0", response.attribution)
+    }
+
+    @Test
+    fun `reads what falls and keeps it in the cache`() {
+        val start = Instant.parse("2026-11-02T21:00:00Z")
+        val series = (0 until 25).joinToString(",") { i ->
+            val type = when (i) {
+                in 3..4 -> "\"snow\""
+                5 -> "\"hail\""
+                else -> "null"
+            }
+            """{"time":"${start.plusSeconds(i * 300L)}","mm_per_hour":${if (i in 3..5) 1.8 else 0.0},"type":$type}"""
+        }
+        val body = """{"source":"knmi","issued_at":"$start","interval_minutes":5,"series":[$series]}"""
+        val forecast = RainResponseJson.parse(body).forecast
+        assertEquals(PrecipType.SNOW, forecast.typeAt(3))
+        assertEquals(PrecipType.HAIL, forecast.typeAt(5))
+        assertEquals(PrecipType.RAIN, forecast.typeAt(0))
+
+        val cached = CachedForecast(forecast, Place("De Bilt", 52.1, 5.18, false), start, false, "x")
+        val back = StoredJson.decodeForecast(StoredJson.encodeForecast(cached))!!
+        assertEquals(forecast.types, back.forecast.types)
+        // Older relays send no type at all: everything is rain.
+        assertTrue(RainResponseJson.parse(relayBody()).forecast.types.isEmpty())
     }
 
     @Test

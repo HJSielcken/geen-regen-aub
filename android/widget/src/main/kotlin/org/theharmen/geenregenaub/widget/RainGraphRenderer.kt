@@ -9,6 +9,7 @@ import android.graphics.Shader
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
 import org.theharmen.geenregenaub.domain.Intensity
+import org.theharmen.geenregenaub.domain.PrecipType
 import org.theharmen.geenregenaub.domain.RainForecast
 import org.theharmen.geenregenaub.domain.RainScale
 import org.theharmen.geenregenaub.domain.SmoothCurve
@@ -77,34 +78,47 @@ internal object RainGraphRenderer {
                 lineTo(xs.first(), chartBottom)
                 close()
             }
-            // Shade follows height: a soft tint for drizzle, the full colour for a downpour.
+            // Shade follows height: a soft tint for drizzle, the full colour for a downpour. Sleet,
+            // snow and hail get their own colour, run by run.
             val heavyY = chartBottom - RainScale.fraction(Intensity.HEAVY.minMmPerHour) * chartBottom
             val moderateY = chartBottom - RainScale.fraction(Intensity.MODERATE.minMmPerHour) * chartBottom
-            val shader = LinearGradient(
-                0f, 0f, 0f, chartBottom,
-                intArrayOf(
-                    shade(rainColor, Intensity.HEAVY),
-                    shade(rainColor, Intensity.HEAVY),
-                    shade(rainColor, Intensity.MODERATE),
-                    shade(rainColor, Intensity.LIGHT),
-                ),
-                floatArrayOf(0f, heavyY / chartBottom, moderateY / chartBottom, 1f),
-                Shader.TileMode.CLAMP,
+            val shown = forecast.copy(
+                intensities = values,
+                types = forecast.types.take(values.size),
             )
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-                this.shader = shader
-                alpha = 170
+            for ((type, run) in shown.typeRuns()) {
+                val color = typeColor(type, rainColor)
+                val shader = LinearGradient(
+                    0f, 0f, 0f, chartBottom,
+                    intArrayOf(
+                        shade(color, Intensity.HEAVY),
+                        shade(color, Intensity.HEAVY),
+                        shade(color, Intensity.MODERATE),
+                        shade(color, Intensity.LIGHT),
+                    ),
+                    floatArrayOf(0f, heavyY / chartBottom, moderateY / chartBottom, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL
+                    this.shader = shader
+                    alpha = 170
+                }
+                val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(1.5f, 2f * d)
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                    this.shader = shader
+                }
+                val left = if (run.first == 0) -step else xs[run.first] - step / 2
+                val right = if (run.last == values.lastIndex) chartRight + step else xs[run.last] + step / 2
+                canvas.save()
+                canvas.clipRect(left, -step, right, chartBottom + step)
+                canvas.drawPath(area, fill)
+                canvas.drawPath(line, stroke)
+                canvas.restore()
             }
-            val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = max(1.5f, 2f * d)
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-                this.shader = shader
-            }
-            canvas.drawPath(area, fill)
-            canvas.drawPath(line, stroke)
         }
 
         val base = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = gridColor; style = Paint.Style.FILL }
@@ -145,6 +159,14 @@ internal object RainGraphRenderer {
         label(guides.heavy, heavyY)
         label(guides.moderate, moderateY)
         label(guides.light, lightY)
+    }
+
+    /** The widget's rain colour for rain; the app's sleet, snow and hail colours for the rest. */
+    private fun typeColor(type: PrecipType, rainColor: Int): Int = when (type) {
+        PrecipType.RAIN -> rainColor
+        PrecipType.SLEET -> 0xFFD65FA5.toInt()
+        PrecipType.SNOW -> 0xFF8C92CE.toInt()
+        PrecipType.HAIL -> 0xFFF5B914.toInt()
     }
 
     private fun shade(color: Int, intensity: Intensity): Int {

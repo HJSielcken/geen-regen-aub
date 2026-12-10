@@ -21,6 +21,17 @@ object GeenRegenColors {
     val RainLight = Color(0xFF8DB8F5)
     val RainModerate = Color(0xFF3D7FE0)
     val RainHeavy = Color(0xFF16408F)
+
+    // Sleet, snow and hail, light to heavy; they match the relay's radar map colours.
+    val SleetLight = Color(0xFFF4AFD2)
+    val SleetModerate = Color(0xFFD65FA5)
+    val SleetHeavy = Color(0xFF962073)
+    val SnowLight = Color(0xFFC0C7F2)
+    val SnowModerate = Color(0xFF8C92CE)
+    val SnowHeavy = Color(0xFF56569F)
+    val HailLight = Color(0xFFFFE266)
+    val HailModerate = Color(0xFFF5B914)
+    val HailHeavy = Color(0xFFD78200)
 }
 
 private val LightColors = lightColorScheme(
