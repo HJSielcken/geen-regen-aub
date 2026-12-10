@@ -162,6 +162,21 @@ input { font: inherit; color: inherit; }
   font-size: 14px; font-weight: 500;
 }
 .map-chip span { font-size: 12px; color: var(--muted); }
+/* A point held on the full map, and its card (PointCard in the app). */
+.point-dot { width: 18px; height: 18px; border-radius: 50%; background: #0b1d3a; border: 3px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.4); }
+.point-card { display: flex; flex-direction: column; gap: 10px; }
+.point-head { display: flex; align-items: flex-start; gap: 8px; }
+.point-head > div { flex: 1; min-width: 0; }
+.point-head h2 { margin: 0; font-size: 22px; font-weight: 400; }
+.point-head p { margin: 2px 0 0; }
+.point-headline { margin: 0; font-size: 22px; font-weight: 600; }
+.point-headline.wet { color: var(--primary); }
+.point-line { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 12px; }
+.point-weather { display: flex; align-items: center; gap: 12px; }
+.point-weather .grow { flex: 1; min-width: 0; }
+.point-temp { font-size: 16px; font-weight: 500; }
+.point-side { text-align: right; }
+.point-use { padding: 10px 16px; border: 0; border-radius: 20px; background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 500; cursor: pointer; }
 .place-dot { width: 22px; height: 22px; border-radius: 50%; background: #1f6feb; border: 3px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.4); }
 
 /* The full-screen radar map. */

@@ -195,7 +195,9 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
       )}
       {sky && <WeatherFooter weather={sky} />}
 
-      {mapOpen && <RadarFullMap lat={place.lat} lon={place.lon} graph={graph} onClose={() => setMapOpen(false)} />}
+      {mapOpen && (
+        <RadarFullMap lat={place.lat} lon={place.lon} graph={graph} onClose={() => setMapOpen(false)} onPick={pick} />
+      )}
     </div>
   );
 }
