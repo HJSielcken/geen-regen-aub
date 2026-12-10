@@ -1,6 +1,6 @@
 package org.theharmen.geenregenaub.domain
 
-import java.time.Instant
+import kotlin.time.Instant
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -21,7 +21,7 @@ data class MoonPhase(
 
     val waxing: Boolean get() = age < 0.5
 
-    val name: MoonPhaseName get() = MoonPhaseName.entries[Math.floorMod((age * 8).roundToLong(), 8L).toInt()]
+    val name: MoonPhaseName get() = MoonPhaseName.entries[((age * 8).roundToLong().mod(8L)).toInt()]
 }
 
 /** The eight named phases, in order from new moon. */
@@ -48,8 +48,8 @@ object Moon {
         val previousNew = previousNewMoon(at)
         val nextNew = nextPhase(at, full = false)
         val nextFull = nextPhase(at, full = true)
-        val span = (nextNew.epochSecond - previousNew.epochSecond).toDouble()
-        val age = ((at.epochSecond - previousNew.epochSecond) / span).coerceIn(0.0, 1.0)
+        val span = (nextNew.epochSeconds - previousNew.epochSeconds).toDouble()
+        val age = ((at.epochSeconds - previousNew.epochSeconds) / span).coerceIn(0.0, 1.0)
         return MoonPhase(at, age, previousNew, nextNew, nextFull)
     }
 
@@ -60,7 +60,7 @@ object Moon {
         k -= 2
         while (true) {
             val time = instantOf(k)
-            if (time.isAfter(after)) return time
+            if (time > after) return time
             k += 1
         }
     }
@@ -69,20 +69,20 @@ object Moon {
         var k = floor(approximateK(at)) + 2
         while (true) {
             val time = instantOf(k)
-            if (!time.isAfter(at)) return time
+            if (time <= at) return time
             k -= 1
         }
     }
 
     /** Lunations since the new moon of 6 January 2000. */
     private fun approximateK(at: Instant): Double {
-        val jd = at.epochSecond / 86400.0 + UNIX_EPOCH_JD
+        val jd = at.epochSeconds / 86400.0 + UNIX_EPOCH_JD
         return (jd - 2451550.09766) / SYNODIC_DAYS
     }
 
     private fun instantOf(k: Double): Instant {
         val jd = julianDay(k)
-        return Instant.ofEpochSecond(((jd - UNIX_EPOCH_JD) * 86400.0).roundToLong())
+        return Instant.fromEpochSeconds(((jd - UNIX_EPOCH_JD) * 86400.0).roundToLong())
     }
 
     /** JDE of new moon (whole k) or full moon (k + 0.5). */
@@ -119,5 +119,5 @@ object Moon {
     private val NEW_TERMS = doubleArrayOf(-0.40720, 0.17241, 0.01608, 0.01039, 0.00739, -0.00514, 0.00208)
     private val FULL_TERMS = doubleArrayOf(-0.40614, 0.17302, 0.01614, 0.01043, 0.00734, -0.00515, 0.00209)
 
-    private fun rad(degrees: Double) = Math.toRadians(degrees)
+    private fun rad(degrees: Double) = degrees * PI / 180.0
 }

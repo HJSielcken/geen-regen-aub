@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { type Place, searchPlaces, townAt } from './api';
+import { Glyph } from './icons';
 
 interface Props {
   place: Place;
@@ -48,22 +49,24 @@ export function PlacePicker({ place, onPick }: Props) {
 
   return (
     <div class="place">
-      <button class="place-name" onClick={() => setOpen(!open)} aria-expanded={open}>
-        {place.name.split(',')[0]} <span aria-hidden="true">▾</span>
+      <button class="place-chip" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Plaats: ${place.name.split(',')[0]}`}>
+        <Glyph name="ic_place" size={18} />
+        <span class="place-label">{place.name.split(',')[0]}</span>
+        <Glyph name="ic_expand" size={18} />
       </button>
       {open && (
         <div class="place-panel card">
           <input
             ref={input}
             type="search"
-            placeholder="Plaats, postcode of adres"
+            placeholder="Zoek plaats, postcode of adres"
             value={query}
             onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
             onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
           />
           {'geolocation' in navigator && (
-            <button class="link" onClick={locate} disabled={locating}>
-              {locating ? 'Locatie zoeken…' : '◎ Mijn locatie'}
+            <button class="link place-here" onClick={locate} disabled={locating}>
+              <Glyph name="ic_my_location" size={18} /> {locating ? 'Locatie zoeken…' : 'Huidige locatie'}
             </button>
           )}
           <ul>

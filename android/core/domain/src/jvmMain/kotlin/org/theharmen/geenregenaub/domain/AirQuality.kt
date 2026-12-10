@@ -19,18 +19,3 @@ data class AirQuality(
 }
 
 data class AirQualityHour(val time: Instant, val index: Int)
-
-/** The EEA's six bands, with the Dutch words the RIVM uses. */
-enum class AirQualityLevel(val upTo: Int, val dutch: String, val advice: String) {
-    GOOD(20, "Goed", "Prima lucht om buiten actief te zijn."),
-    FAIR(40, "Redelijk", "Prima lucht om buiten actief te zijn."),
-    MODERATE(60, "Matig", "Gevoelige mensen doen het buiten beter wat rustiger aan."),
-    POOR(80, "Slecht", "Beperk zware inspanning buiten."),
-    VERY_POOR(100, "Zeer slecht", "Vermijd zware inspanning buiten."),
-    EXTREMELY_POOR(Int.MAX_VALUE, "Extreem slecht", "Blijf zoveel mogelijk binnen."),
-    ;
-
-    companion object {
-        fun of(index: Int): AirQualityLevel = entries.first { index <= it.upTo }
-    }
-}

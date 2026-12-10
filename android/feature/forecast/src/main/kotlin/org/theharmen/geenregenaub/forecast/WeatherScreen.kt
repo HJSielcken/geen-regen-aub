@@ -61,6 +61,7 @@ import org.theharmen.geenregenaub.data.FailureReason
 import org.theharmen.geenregenaub.data.weather.CachedWeather
 import org.theharmen.geenregenaub.domain.DayWeather
 import org.theharmen.geenregenaub.domain.HourWeather
+import org.theharmen.geenregenaub.domain.TemperatureScale
 import org.theharmen.geenregenaub.domain.WeatherForecast
 import org.theharmen.geenregenaub.domain.formatTemperature
 import java.time.Instant
@@ -369,26 +370,7 @@ private fun TemperatureBar(min: Double, max: Double, low: Double, high: Double, 
 }
 
 /** Blue below freezing, through green and yellow, to orange-red at 30 °C. Also used by the widgets. */
-fun temperatureColor(celsius: Double): Color {
-    val stops = listOf(
-        -5.0 to Color(0xFF5B8DEF),
-        5.0 to Color(0xFF4FC3F7),
-        12.0 to Color(0xFF81C784),
-        20.0 to Color(0xFFFFD54F),
-        30.0 to Color(0xFFFF7043),
-    )
-    if (celsius <= stops.first().first) return stops.first().second
-    if (celsius >= stops.last().first) return stops.last().second
-    val upper = stops.indexOfFirst { celsius < it.first }
-    val (t0, c0) = stops[upper - 1]
-    val (t1, c1) = stops[upper]
-    val f = ((celsius - t0) / (t1 - t0)).toFloat()
-    return Color(
-        red = c0.red + (c1.red - c0.red) * f,
-        green = c0.green + (c1.green - c0.green) * f,
-        blue = c0.blue + (c1.blue - c0.blue) * f,
-    )
-}
+fun temperatureColor(celsius: Double): Color = Color(0xFF000000.toInt() or TemperatureScale.rgb(celsius))
 
 @Composable
 private fun DayDetail(day: DayWeather, hours: List<HourWeather>, zone: ZoneId) {

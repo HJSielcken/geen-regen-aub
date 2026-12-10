@@ -45,6 +45,8 @@ import org.theharmen.geenregenaub.domain.Moon
 import org.theharmen.geenregenaub.domain.MoonPhaseName
 import org.theharmen.geenregenaub.domain.WeatherForecast
 import org.theharmen.geenregenaub.domain.Wind
+import org.theharmen.geenregenaub.domain.atZone
+import org.theharmen.geenregenaub.domain.phase
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -61,15 +63,8 @@ import kotlin.math.sin
  * weather apps. Wind and the sun are shown here and no longer as loose facts at the top.
  */
 
-/** EEA colours for the six air quality bands. */
-private fun airColor(index: Int): Color = when (AirQualityLevel.of(index)) {
-    AirQualityLevel.GOOD -> Color(0xFF50F0E6)
-    AirQualityLevel.FAIR -> Color(0xFF50CCAA)
-    AirQualityLevel.MODERATE -> Color(0xFFF0E641)
-    AirQualityLevel.POOR -> Color(0xFFFF5050)
-    AirQualityLevel.VERY_POOR -> Color(0xFF960032)
-    AirQualityLevel.EXTREMELY_POOR -> Color(0xFF7D2181)
-}
+/** The EEA colour of the band [index] falls in. */
+private fun airColor(index: Int): Color = Color(0xFF000000.toInt() or AirQualityLevel.of(index).rgb)
 
 /** European AQI now with its band and advice, the next 24 hours as bars, and the scale. */
 @Composable
@@ -289,7 +284,7 @@ internal fun MoonCard(now: Instant, today: LocalDate, zone: ZoneId) {
     val phase = Moon.phase(now)
     val todayLabel = stringResource(R.string.weather_today)
     val tomorrowLabel = stringResource(R.string.weather_tomorrow)
-    fun date(time: Instant) = WeatherFormat.day(time.atZone(zone).toLocalDate(), today, todayLabel, tomorrowLabel)
+    fun date(time: kotlin.time.Instant) = WeatherFormat.day(time.atZone(zone).toLocalDate(), today, todayLabel, tomorrowLabel)
     SectionCard(stringResource(R.string.weather_moon_title)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.Top) {
             MoonColumn(phase.age, todayLabel, phase.name.dutch, stringResource(R.string.weather_moon_lit, (phase.illumination * 100).roundToInt()))
@@ -404,7 +399,7 @@ internal fun WindCard(current: CurrentWeather) {
                     Text(" km/u", style = MaterialTheme.typography.titleMedium, color = variant, modifier = Modifier.padding(bottom = 4.dp))
                 }
                 Text(
-                    text = listOfNotNull(from?.let { DIRECTION_NAMES[Wind.direction(it)] }, "${Wind.beaufort(speed)} Bft").joinToString(" · "),
+                    text = listOfNotNull(from?.let { Wind.directionName(it) }, "${Wind.beaufort(speed)} Bft").joinToString(" · "),
                     style = MaterialTheme.typography.titleSmall,
                 )
                 current.windGustsKmh?.let {
@@ -429,11 +424,6 @@ private fun androidx.compose.foundation.layout.BoxScope.CompassLetter(letter: St
         modifier = Modifier.align(alignment),
     )
 }
-
-private val DIRECTION_NAMES = mapOf(
-    "N" to "Noord", "NO" to "Noordoost", "O" to "Oost", "ZO" to "Zuidoost",
-    "Z" to "Zuid", "ZW" to "Zuidwest", "W" to "West", "NW" to "Noordwest",
-)
 
 private val SUN = Color(0xFFFFB74D)
 private val MOONLIGHT = Color(0xFFF3E9B5)

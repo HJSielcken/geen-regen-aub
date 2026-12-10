@@ -90,6 +90,14 @@ object Wind {
         return directions[((normalized + 22.5) / 45).toInt() % 8]
     }
 
+    private val names = mapOf(
+        "N" to "Noord", "NO" to "Noordoost", "O" to "Oost", "ZO" to "Zuidoost",
+        "Z" to "Zuid", "ZW" to "Zuidwest", "W" to "West", "NW" to "Noordwest",
+    )
+
+    /** The direction written out, e.g. 315° → "Noordwest". */
+    fun directionName(degrees: Double): String = names.getValue(direction(degrees))
+
     /** Upper bounds (km/h, exclusive) of Beaufort 0–11; anything faster is 12. */
     private val beaufortLimits = doubleArrayOf(1.0, 6.0, 12.0, 20.0, 29.0, 39.0, 50.0, 62.0, 75.0, 89.0, 103.0, 118.0)
 

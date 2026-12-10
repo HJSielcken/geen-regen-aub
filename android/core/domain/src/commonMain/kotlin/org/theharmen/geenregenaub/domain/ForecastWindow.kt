@@ -21,4 +21,13 @@ object RainScale {
         if (mmPerHour <= 0.0) return 0f
         return (ln(1.0 + mmPerHour) / top).coerceIn(0.0, 1.0).toFloat()
     }
+
+    /**
+     * The same scale with its top at [scaleTop] mm/h, as the 2-hour graph draws it: the top is
+     * [TOP_MM_PER_HOUR] or the forecast's highest value, whichever is more.
+     */
+    fun fraction(mmPerHour: Double, scaleTop: Double): Float {
+        if (mmPerHour <= 0.0) return 0f
+        return (ln(1.0 + mmPerHour) / ln(1.0 + maxOf(scaleTop, TOP_MM_PER_HOUR))).coerceIn(0.0, 1.0).toFloat()
+    }
 }

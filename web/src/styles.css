@@ -1,145 +1,288 @@
+/*
+ * The app's look (Material 3, as on the phone): one column of cards on the page's ground, the app's
+ * type sizes and colours. The colour variables follow the app's theme in light and dark.
+ */
 :root {
-  --sky: #1f6feb;
-  --bg: #f3f6fb;
-  --card: #ffffff;
-  --text: #0b1d3a;
-  --muted: #5b6b85;
-  --line: #e3e8f1;
-  --radius: 20px;
+  --primary: #1f6feb;
+  --on-primary: #ffffff;
+  --bg: #f9f9fc;
+  --card: #eff0f4;
+  --card-high: #e7e8ec;
+  --text: #1a1c1e;
+  --muted: #44474e;
+  --outline: #74777f;
+  --outline-variant: #c4c6cf;
+  --track: #dde2ea;
+  --moon-dark: rgb(68 71 78 / 0.22);
+  --radius: 12px;
   color-scheme: light dark;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--text);
   background: var(--bg);
+  -webkit-tap-highlight-color: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --sky: #a9c7ff;
-    --bg: #0b1220;
-    --card: #141d2e;
-    --text: #e6ecf7;
-    --muted: #93a3bf;
-    --line: #243049;
+    --primary: #a9c7ff;
+    --on-primary: #0b1d3a;
+    --bg: #1c1c1e;
+    --card: #252528;
+    --card-high: #2c2c2f;
+    --text: #e3e2e6;
+    --muted: #c4c6cf;
+    --outline: #8e9099;
+    --outline-variant: #44474e;
+    --track: #44474e;
+    --moon-dark: rgb(196 198 207 / 0.22);
   }
 }
 
 * { box-sizing: border-box; }
 body { margin: 0; }
-h1, h2 { margin: 0; }
-h2 { font-size: 0.95rem; font-weight: 600; color: var(--muted); margin-bottom: 12px; }
+body.locked { overflow: hidden; }
+h1, h2 { margin: 0; font-weight: inherit; }
 button { font: inherit; color: inherit; cursor: pointer; }
 input { font: inherit; color: inherit; }
 
-.page { max-width: 1200px; margin: 0 auto; padding: 16px 16px 32px; }
-.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-.grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
-@media (min-width: 900px) {
-  .grid { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; }
-  .grid > .column:last-child { position: sticky; top: 16px; }
-}
-.column { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-
-.card { background: var(--card); border-radius: var(--radius); padding: 20px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.06); }
 .muted { color: var(--muted); }
-.attribution { font-size: 0.75rem; color: var(--muted); margin: 12px 0 0; }
-.link { background: none; border: 0; padding: 6px 8px; color: var(--sky); border-radius: 8px; }
-.link:hover { background: color-mix(in srgb, var(--sky) 12%, transparent); }
+.small { font-size: 12px; }
+.tiny { font-size: 11px; font-weight: 500; }
 
-.place { position: relative; }
-.place-name { background: none; border: 0; font-size: 1.5rem; font-weight: 700; padding: 4px 0; }
-.place-panel { position: absolute; z-index: 10; top: 100%; left: 0; width: min(360px, 90vw); padding: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
-.place-panel input { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); }
+.page {
+  max-width: 600px; margin: 0 auto; padding: 12px 20px 24px;
+  display: flex; flex-direction: column; gap: 16px;
+}
+.card { background: var(--card); border-radius: var(--radius); }
+
+/* Header: the app's name, the place chip, the map and settings buttons. */
+.top { display: flex; align-items: center; gap: 4px; min-height: 48px; }
+.title { flex: 1; font-size: 16px; font-weight: 600; color: var(--primary); }
+.glyph { display: inline-block; flex: none; }
+.glyph svg { width: 100%; height: 100%; display: block; }
+.icon-button {
+  width: 48px; height: 48px; border: 0; background: none; border-radius: 50%;
+  display: grid; place-items: center; color: var(--muted);
+}
+.icon-button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.place { position: relative; min-width: 0; }
+.place-chip {
+  display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px;
+  border: 1px solid var(--outline); border-radius: 8px; background: none;
+  font-size: 14px; font-weight: 500; color: var(--text); max-width: 100%;
+}
+.place-chip .glyph:first-child { color: var(--primary); }
+.place-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-panel {
+  position: absolute; z-index: 20; top: calc(100% + 6px); right: -100px; width: min(360px, 90vw); padding: 12px;
+  background: var(--card-high); box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); border-radius: 16px;
+}
+.place-panel input { width: 100%; padding: 12px 14px; border-radius: 28px; border: 0; background: var(--card); }
 .place-panel ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 300px; overflow: auto; }
 .place-panel li .link { width: 100%; text-align: left; color: var(--text); }
+.link { background: none; border: 0; padding: 10px 8px; color: var(--primary); border-radius: 8px; }
+.link:hover { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.place-here { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.menu { position: relative; }
+.menu-card {
+  position: absolute; right: 0; top: 100%; z-index: 20; min-width: 160px; padding: 8px 0;
+  background: var(--card-high); border-radius: 4px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
+}
+.menu-card button { display: block; width: 100%; padding: 12px 16px; border: 0; background: none; text-align: left; font-size: 14px; }
+.menu-card button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
 
-.verdict .headline { font-size: clamp(2rem, 6vw, 3rem); font-weight: 800; letter-spacing: -0.02em; }
-.verdict .headline.wet { color: var(--sky); }
-.verdict .detail { font-size: 1.1rem; margin: 6px 0 16px; color: var(--muted); }
+/* The verdict: "Regen over 45 min" big, the detail under it. */
+.verdict { padding: 24px 0 8px; }
+.headline { font-size: 45px; line-height: 52px; font-weight: 600; }
+.headline.wet { color: var(--primary); }
+.detail { font-size: 16px; line-height: 24px; font-weight: 500; margin: 6px 0 0; color: var(--muted); }
+.notice { margin: 0; padding: 12px 16px; border-radius: var(--radius); background: color-mix(in srgb, var(--primary) 20%, var(--card)); font-size: 14px; }
+.loading-line { display: flex; align-items: center; gap: 12px; margin: 48px 0 0; font-size: 16px; font-weight: 500; }
+.spinner { width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--primary); border-right-color: transparent; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.error { padding: 16px; background: #93000a; color: #ffdad6; font-size: 14px; }
 
+/* The 2-hour graph card. */
+.graph-card { padding: 16px; }
+.graph-head { display: flex; align-items: center; margin-bottom: 8px; }
+.graph-head h2 { flex: 1; font-size: 14px; font-weight: 500; }
 .graph { margin: 0; }
-.graph svg { width: 100%; height: 160px; display: block; touch-action: pan-y; }
-.graph .grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.graph .marker { stroke: var(--text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.graph-readout { font-size: 0.85rem; color: var(--muted); min-height: 1.3em; margin-bottom: 4px; }
-.graph-axis { position: relative; height: 1.4em; font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
-.graph-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-.graph-axis span:first-child { transform: none; }
-.graph-axis span:last-child { transform: translateX(-100%); }
+.graph-readout { position: relative; text-align: center; font-size: 14px; font-weight: 500; color: var(--primary); min-height: 20px; white-space: pre; }
+.graph-row { display: flex; margin-top: 4px; }
+.graph-draw { flex: 1; min-width: 0; }
+.graph-draw svg { display: block; overflow: visible; touch-action: pan-y; user-select: none; }
+.graph .guide { stroke: var(--outline-variant); stroke-width: 1; stroke-dasharray: 6 6; }
+.graph .baseline { stroke: var(--outline); stroke-width: 1; }
+.graph .marker line { stroke: var(--primary); stroke-opacity: 0.5; stroke-width: 1.5; }
+.graph .marker circle { fill: var(--primary); }
+.graph .marker circle.hole { fill: var(--card); }
+.bands { position: relative; width: 40px; margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--muted); }
+.bands span { position: absolute; left: 0; line-height: 16px; }
+.graph-axis { display: flex; margin-top: 6px; padding-right: 46px; font-size: 11px; font-weight: 500; color: var(--muted); }
+.graph-axis span { flex: 1; text-align: center; }
+.graph-axis span.start { text-align: left; }
+.graph-axis span.end { text-align: right; }
 
-.now { display: flex; flex-direction: column; gap: 8px; }
-.now-main { display: flex; align-items: center; gap: 16px; }
-.now-icon { font-size: 2.5rem; }
-.now-temp { font-size: 2.75rem; font-weight: 700; }
-.now-text { font-weight: 600; font-size: 1.1rem; }
-
-.hours { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
-.hour { flex: 0 0 64px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; border-radius: 12px; background: var(--bg); font-size: 0.9rem; }
-.hour span:nth-child(2) { font-size: 1.4rem; }
-.rain-chance { color: var(--sky); font-size: 0.8rem; }
-
-.days { list-style: none; padding: 0; margin: 0; }
-.days li { display: grid; grid-template-columns: 4.5em 1.8em 1fr auto 5.5em; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
-.days li:first-child { border-top: 0; }
-.day-name { font-weight: 600; text-transform: capitalize; }
-.day-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.day-temp { text-align: right; }
-
-.map-card { padding: 0; overflow: hidden; }
-.map { height: min(70vh, 640px); min-height: 360px; }
-.map-controls { display: flex; align-items: center; gap: 12px; padding: 12px 16px 0; }
-.map-controls input[type='range'] { flex: 1; accent-color: var(--sky); }
-.map-time { font-variant-numeric: tabular-nums; font-size: 0.9rem; min-width: 11em; text-align: right; }
-.map-card .attribution { padding: 0 16px 12px; }
-.round { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--sky); color: var(--card); font-size: 0.9rem; }
-
-.login, .loading { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
-.login form { width: min(360px, 100%); display: flex; flex-direction: column; gap: 12px; }
-.login h1 { font-size: 1.75rem; }
-.login p { margin: 0; color: var(--muted); }
-.login input { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); }
-.login button { padding: 12px; border: 0; border-radius: 12px; background: var(--sky); color: var(--card); font-weight: 600; }
-.login button:disabled { opacity: 0.5; cursor: default; }
-.login .error { color: #d1453b; }
-
-/* On a phone the radar map follows the rain answer, before the general weather. */
-@media (max-width: 899px) {
-  .grid { display: flex; flex-direction: column; }
-  .column { display: contents; }
-  .verdict { order: 1; }
-  .map-card { order: 2; }
-  .grid .card:not(.verdict):not(.map-card) { order: 3; }
-  .map { height: 50vh; }
-  .map-time { min-width: 0; font-size: 0.8rem; }
-}
-
-/* Colour legend: a tiny raised "i" at the end of the graph's readout, as in the app. */
-.graph-readout { position: relative; padding-right: 20px; }
-.legend { position: absolute; right: 0; top: 0; }
-.legend-mark {
-  width: 20px; height: 20px; padding: 4px; margin: -4px -4px 0 0; border: 0; background: none;
-  color: var(--muted); cursor: pointer; display: block;
-}
+/* The tiny raised "i" for the colour legend, as the app's GraphTitle. */
+.legend { position: relative; display: inline-block; vertical-align: super; margin-left: 2px; }
+.graph-readout .legend { position: absolute; right: 0; top: 0; }
+.legend-mark { width: 20px; height: 20px; padding: 4px; margin: -4px; border: 0; background: none; color: var(--outline); display: block; }
 .legend-mark svg { width: 12px; height: 12px; display: block; }
 .legend-card {
-  position: absolute; right: 0; top: 22px; z-index: 10; width: 240px; padding: 12px 14px;
-  background: var(--card); color: var(--text); border-radius: 14px; box-shadow: 0 4px 16px #0003;
-  display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem;
+  position: absolute; left: 0; top: 22px; z-index: 10; width: 240px; padding: 12px 14px;
+  background: var(--card-high); color: var(--text); border-radius: 14px; box-shadow: 0 4px 16px #0006;
+  display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 400; text-align: left; white-space: normal;
 }
+.graph-readout .legend-card { left: auto; right: 0; top: auto; bottom: 22px; }
 .legend-row { display: flex; align-items: center; }
 .legend-row span { width: 92px; }
 .legend-row i { flex: 1; height: 7px; border-radius: 4px; }
-.legend-scale { display: flex; justify-content: space-between; padding-left: 92px; font-size: 0.75rem; color: var(--muted); }
+.legend-scale { display: flex; justify-content: space-between; padding-left: 92px; font-size: 12px; color: var(--muted); }
 
-/* Wind map: streaks over the map, the Regen / Wind switch (small, as the app's) and the legend. */
-.map-wrap { position: relative; }
+/* The radar preview: a small looping map with the frame's time; a tap opens the full map. */
+.map-preview { position: relative; height: 220px; overflow: hidden; border-radius: 16px; }
+.map-preview .map { position: absolute; inset: 0; }
+.map-open { position: absolute; inset: 0; border: 0; background: none; padding: 0; }
+.map-chip {
+  position: absolute; top: 10px; left: 10px; display: flex; align-items: baseline; gap: 8px; padding: 6px 10px;
+  border-radius: 12px; background: color-mix(in srgb, var(--bg) 90%, transparent); pointer-events: none;
+  font-size: 14px; font-weight: 500;
+}
+.map-chip span { font-size: 12px; color: var(--muted); }
+.place-dot { width: 22px; height: 22px; border-radius: 50%; background: #1f6feb; border: 3px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.4); }
+
+/* The full-screen radar map. */
+.full-map { position: fixed; inset: 0; z-index: 50; background: var(--bg); }
+.full-map .map { position: absolute; inset: 0; }
 .wind-streaks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.layer-switch { position: absolute; top: 10px; left: 10px; display: flex; padding: 2px; border-radius: 999px; background: color-mix(in srgb, var(--card) 92%, transparent); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); }
-.layer-switch button { border: 0; background: none; padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
-.layer-switch button.on { background: var(--sky); color: var(--card); }
-.map-message { padding: 12px 16px 0; margin: 0; }
-.wind-legend { padding: 8px 16px 0; }
+.map-back {
+  position: absolute; top: 12px; left: 12px; width: 48px; height: 48px; border-radius: 50%; border: 0;
+  display: grid; place-items: center; background: color-mix(in srgb, var(--primary) 28%, var(--card)); color: var(--text);
+}
+.layer-switch {
+  position: absolute; top: 12px; right: 12px; display: flex; padding: 4px; border-radius: 24px;
+  background: color-mix(in srgb, var(--card-high) 95%, transparent); box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+.layer-switch button {
+  display: flex; align-items: center; gap: 8px; height: 40px; min-width: 96px; justify-content: center; padding: 0 16px;
+  border: 1px solid var(--outline); background: none; font-size: 14px; font-weight: 500;
+}
+.layer-switch button:first-child { border-radius: 20px 0 0 20px; }
+.layer-switch button:last-child { border-radius: 0 20px 20px 0; border-left: 0; }
+.layer-switch button.on { background: color-mix(in srgb, var(--primary) 30%, var(--card)); }
+.layer-switch svg { width: 18px; height: 18px; }
+.map-sheet {
+  position: absolute; left: 12px; right: 12px; bottom: 12px; max-width: 600px; margin: 0 auto; padding: 12px 16px;
+  border-radius: 24px; background: color-mix(in srgb, var(--card-high) 95%, transparent);
+}
+.map-sheet .attribution { font-size: 11px; font-weight: 500; color: var(--muted); margin: 6px 0 0; }
+.map-message { margin: 4px 0; font-size: 16px; }
+.wind-hour { font-size: 16px; font-weight: 600; }
+.slider { width: 100%; accent-color: var(--primary); margin: 12px 0; }
 .wind-bar { height: 8px; border-radius: 4px; }
-.wind-labels { position: relative; height: 1.3em; margin: 2px 6px 0; font-size: 0.75rem; color: var(--muted); }
+.wind-labels { position: relative; height: 16px; margin: 2px 6px 0; font-size: 11px; font-weight: 500; color: var(--muted); }
 .wind-labels span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .wind-labels span:first-child { transform: none; }
 .wind-labels span:last-child { transform: translateX(-100%); }
+
+/* Weather now: the big icon and temperature, with humidity and UV under the details. */
+.now { display: flex; align-items: center; gap: 8px; }
+.now .wx { flex: none; }
+.now-temp { font-size: 57px; line-height: 64px; font-weight: 300; }
+.now-text { font-size: 16px; font-weight: 500; }
+.now-detail { font-size: 14px; }
+.now-facts { display: flex; gap: 16px; margin-top: 6px; font-size: 14px; }
+.fact { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.now-facts .fact { gap: 4px; }
+.fact .glyph { color: var(--muted); }
+
+/* A section card: a muted title, then its content. */
+.section { padding: 16px 0; }
+.section h2 { padding: 0 16px; margin-bottom: 8px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.wx { display: block; user-select: none; }
+
+.hours { display: flex; gap: 4px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
+.hours::-webkit-scrollbar { display: none; }
+.hour { flex: 0 0 56px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.hour-temp { font-size: 16px; font-weight: 600; }
+.rain-chance { font-size: 11px; font-weight: 600; color: var(--primary); white-space: pre; }
+
+.days { list-style: none; padding: 0; margin: 0; }
+.days li + li { border-top: 1px solid var(--outline-variant); margin: 0 16px; }
+.days li + li .day { margin: 0 -16px; width: calc(100% + 32px); }
+.day {
+  display: flex; align-items: center; width: 100%; padding: 6px 16px; border: 0; background: none; text-align: left;
+  font-size: 16px; min-height: 48px;
+}
+.day:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.day-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.day-chance { width: 44px; text-align: center; }
+.day-min { width: 36px; text-align: right; color: var(--muted); }
+.day-max { width: 36px; font-weight: 600; }
+.temp-track { position: relative; width: 56px; height: 6px; margin: 0 8px; border-radius: 3px; background: var(--track); flex: none; }
+.temp-track i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.day-detail { padding-bottom: 8px; display: flex; flex-direction: column; gap: 8px; }
+.days li + li .day-detail .hours { margin: 0 -16px; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 12px; padding: 0 16px; font-size: 14px; }
+.days li + li .facts { padding: 0; }
+
+/* Air quality. */
+.air { padding: 0 16px; display: flex; flex-direction: column; gap: 12px; }
+.air-now { display: flex; align-items: center; gap: 16px; }
+.air-index { font-size: 45px; line-height: 52px; font-weight: 300; }
+.air-level { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }
+.air-level i { width: 10px; height: 10px; border-radius: 50%; }
+.air-now .muted { font-size: 14px; }
+.air-bars { display: flex; align-items: flex-end; gap: 3px; height: 96px; border-bottom: 1px solid color-mix(in srgb, var(--muted) 40%, transparent); }
+.air-bars i { flex: 1; border-radius: 2px 2px 0 0; }
+.axis3, .axis2 { display: flex; justify-content: space-between; margin-top: -8px; }
+.air-scale { position: relative; height: 14px; margin: 0 7px; }
+.air-scale::before { content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--stops)); }
+.air-scale i { position: absolute; top: 0; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; border: 2px solid var(--bg); }
+
+/* Sun. */
+.sun { padding: 0 16px; display: flex; flex-direction: column; gap: 4px; }
+.sun-path { width: 100%; height: 110px; display: block; overflow: visible; }
+.sun-arc { stroke: color-mix(in srgb, var(--muted) 60%, transparent); }
+.sun-horizon { stroke: color-mix(in srgb, var(--muted) 35%, transparent); stroke-width: 1; }
+.sun-times { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 500; }
+.sun-times .fact { gap: 6px; }
+
+/* Moon. */
+.moons { display: flex; padding: 0 8px; }
+.moon { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.moon svg { margin-bottom: 4px; }
+.moon strong { font-size: 14px; font-weight: 500; }
+.moon-dark { fill: var(--moon-dark); }
+.moonlight { fill: #f3e9b5; }
+
+/* Wind. */
+.wind { display: flex; align-items: center; gap: 16px; padding: 0 16px; }
+.compass { position: relative; width: 112px; height: 112px; flex: none; }
+.compass-ring { position: absolute; inset: 16px; width: 80px; height: 80px; }
+.compass-ring circle { stroke: color-mix(in srgb, var(--muted) 45%, transparent); }
+.compass-ring line { stroke: color-mix(in srgb, var(--muted) 60%, transparent); stroke-width: 1; }
+.compass-arrow { position: absolute; inset: 24px; width: 64px; height: 64px; fill: var(--primary); }
+.compass span { position: absolute; font-size: 11px; font-weight: 700; color: var(--muted); line-height: 1; }
+.compass .n { top: 0; left: 50%; transform: translateX(-50%); }
+.compass .z { bottom: 0; left: 50%; transform: translateX(-50%); }
+.compass .o { right: 0; top: 50%; transform: translateY(-50%); }
+.compass .w { left: 0; top: 50%; transform: translateY(-50%); }
+.wind-speed { font-size: 36px; line-height: 44px; font-weight: 300; }
+.wind-name { font-size: 14px; font-weight: 500; }
+.wind .muted { font-size: 14px; }
+
+/* The sources at the bottom. */
+.sources { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.sources a { color: var(--primary); text-decoration: none; }
+p.sources { margin: 0; }
+
+/* Sign in. */
+.login, .loading { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.login form { width: min(360px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.login h1 { font-size: 28px; font-weight: 600; color: var(--primary); }
+.login p { margin: 0; color: var(--muted); }
+.login input { padding: 14px 16px; border-radius: 4px; border: 1px solid var(--outline); background: none; }
+.login button { padding: 12px; border: 0; border-radius: 20px; background: var(--primary); color: var(--on-primary); font-weight: 500; }
+.login button:disabled { opacity: 0.5; cursor: default; }
+.login .error { color: #ffb4ab; background: none; padding: 0; }
