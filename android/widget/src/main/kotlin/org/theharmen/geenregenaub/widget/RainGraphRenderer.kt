@@ -6,20 +6,22 @@ import android.graphics.Paint
 import android.graphics.LinearGradient
 import android.graphics.Path
 import android.graphics.Shader
-import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
 import org.theharmen.geenregenaub.domain.Intensity
 import org.theharmen.geenregenaub.domain.PrecipType
 import org.theharmen.geenregenaub.domain.RainForecast
 import org.theharmen.geenregenaub.domain.RainScale
 import org.theharmen.geenregenaub.domain.SmoothCurve
+import org.theharmen.geenregenaub.ui.theme.PrecipPalette
+import androidx.compose.ui.graphics.toArgb
 import kotlin.math.max
 import kotlin.math.min
 
 /**
  * Draws the rain curve for the widget into a bitmap. Glance has no canvas, and a bitmap keeps
  * the graph sharp at any widget size. The shade follows intensity: light rain is a soft
- * tint of [rainColor], heavy rain is the full colour.
+ * tint, heavy rain is the full colour, in the radar map's classes ([PrecipPalette]). [rainColor] is
+ * no longer used for the curve.
  */
 internal object RainGraphRenderer {
     /** RemoteViews bitmaps travel over IPC; keep them well under the limit. */
@@ -80,29 +82,25 @@ internal object RainGraphRenderer {
             }
             // Shade follows height: a soft tint for drizzle, the full colour for a downpour. Sleet,
             // snow and hail get their own colour, run by run.
-            val heavyY = chartBottom - RainScale.fraction(Intensity.HEAVY.minMmPerHour) * chartBottom
-            val moderateY = chartBottom - RainScale.fraction(Intensity.MODERATE.minMmPerHour) * chartBottom
             val shown = forecast.copy(
                 intensities = values,
                 types = forecast.types.take(values.size),
             )
             for ((type, run) in shown.typeRuns()) {
-                val color = typeColor(type, rainColor)
+                // The radar map's own colour classes, each at the height where its class starts.
+                val stops = PrecipPalette.thresholds.zip(palette(type))
+                    .map { (mm, color) -> (1f - RainScale.fraction(mm)).coerceIn(0f, 1f) to color.toArgb() }
+                    .sortedBy { it.first }
                 val shader = LinearGradient(
                     0f, 0f, 0f, chartBottom,
-                    intArrayOf(
-                        shade(color, Intensity.HEAVY),
-                        shade(color, Intensity.HEAVY),
-                        shade(color, Intensity.MODERATE),
-                        shade(color, Intensity.LIGHT),
-                    ),
-                    floatArrayOf(0f, heavyY / chartBottom, moderateY / chartBottom, 1f),
+                    stops.map { it.second }.toIntArray(),
+                    stops.map { it.first }.toFloatArray(),
                     Shader.TileMode.CLAMP,
                 )
                 val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.FILL
                     this.shader = shader
-                    alpha = 170
+                    alpha = 220
                 }
                 val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
@@ -161,20 +159,10 @@ internal object RainGraphRenderer {
         label(guides.light, lightY)
     }
 
-    /** The widget's rain colour for rain; the app's sleet, snow and hail colours for the rest. */
-    private fun typeColor(type: PrecipType, rainColor: Int): Int = when (type) {
-        PrecipType.RAIN -> rainColor
-        PrecipType.SLEET -> 0xFFD65FA5.toInt()
-        PrecipType.SNOW -> 0xFF8C92CE.toInt()
-        PrecipType.HAIL -> 0xFFF5B914.toInt()
-    }
-
-    private fun shade(color: Int, intensity: Intensity): Int {
-        val alpha = when (intensity) {
-            Intensity.LIGHT -> 0.45f
-            Intensity.MODERATE -> 0.75f
-            Intensity.HEAVY -> 1f
-        }
-        return ColorUtils.setAlphaComponent(color, (alpha * 255).toInt())
+    private fun palette(type: PrecipType) = when (type) {
+        PrecipType.RAIN -> PrecipPalette.rain
+        PrecipType.SLEET -> PrecipPalette.sleet
+        PrecipType.SNOW -> PrecipPalette.snow
+        PrecipType.HAIL -> PrecipPalette.hail
     }
 }

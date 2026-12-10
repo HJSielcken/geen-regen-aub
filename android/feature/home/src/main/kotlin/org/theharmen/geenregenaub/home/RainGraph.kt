@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,7 +42,7 @@ import org.theharmen.geenregenaub.domain.PrecipType
 import org.theharmen.geenregenaub.domain.RainForecast
 import org.theharmen.geenregenaub.domain.SmoothCurve
 import org.theharmen.geenregenaub.domain.atZone
-import org.theharmen.geenregenaub.ui.theme.GeenRegenColors
+import org.theharmen.geenregenaub.ui.theme.PrecipPalette
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -72,7 +73,10 @@ fun RainGraph(
     onSelect: ((Int?) -> Unit)? = null,
     /** Show a tiny "i" at the top right that opens the colour legend (for graphs without a heading). */
     showLegendMark: Boolean = false,
+    /** Whether the colour legend covers the graph; pass one to open it from outside (a heading's "i"). */
+    legendOpen: MutableState<Boolean>? = null,
 ) {
+    val legend = legendOpen ?: remember { mutableStateOf(false) }
     var ownSelection by remember(forecast) { mutableStateOf<Int?>(null) }
     val report by rememberUpdatedState(onSelect)
     val selected = if (onSelect != null) selectedIndex else ownSelection
@@ -89,134 +93,135 @@ fun RainGraph(
     val emptyText = MaterialTheme.colorScheme.onSurfaceVariant
     val surface = MaterialTheme.colorScheme.surfaceContainerLow
 
-    Column(modifier) {
-        val sel = selected
-        Box {
-            Text(
-                text = if (sel != null && sel in values.indices) {
-                    "${clock.format(forecast.timeOf(sel).atZone(zone))} · ${
-                        if (values[sel] < Intensity.LIGHT.minMmPerHour) {
-                            "droog"
-                        } else {
-                            forecast.typeAt(sel).let { type ->
-                                if (type == PrecipType.RAIN) mmPerHour(values[sel]) else "${type.dutch} · ${mmPerHour(values[sel])}"
+    Box(modifier) {
+        Column {
+            val sel = selected
+            Box {
+                Text(
+                    text = if (sel != null && sel in values.indices) {
+                        "${clock.format(forecast.timeOf(sel).atZone(zone))} · ${
+                            if (values[sel] < Intensity.LIGHT.minMmPerHour) {
+                                "droog"
+                            } else {
+                                forecast.typeAt(sel).let { type ->
+                                    if (type == PrecipType.RAIN) mmPerHour(values[sel]) else "${type.dutch} · ${mmPerHour(values[sel])}"
+                                }
+                            }
+                        }"
+                    } else {
+                        " "
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = selectedColor,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
+                if (showLegendMark) LegendMark(onClick = { legend.value = !legend.value }, modifier = Modifier.align(Alignment.CenterEnd))
+            }
+            Spacer(Modifier.height(4.dp))
+            Row {
+                Canvas(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(graphHeight)
+                        .semantics { contentDescription = summary }
+                        .pointerInput(forecast) {
+                            detectTapGestures { offset ->
+                                val index = SmoothCurve.nearestIndex(offset.x, size.width.toFloat(), values.size)
+                                select(if (currentSelected == index) null else index)
                             }
                         }
-                    }"
-                } else {
-                    " "
-                },
-                style = MaterialTheme.typography.labelLarge,
-                color = selectedColor,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
-            )
-            if (showLegendMark) LegendMark(Modifier.align(Alignment.CenterEnd))
-        }
-        Spacer(Modifier.height(4.dp))
-        Row {
-            Canvas(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(graphHeight)
-                    .semantics { contentDescription = summary }
-                    .pointerInput(forecast) {
-                        detectTapGestures { offset ->
-                            val index = SmoothCurve.nearestIndex(offset.x, size.width.toFloat(), values.size)
-                            select(if (currentSelected == index) null else index)
-                        }
-                    }
-                    .pointerInput(forecast) {
-                        // Slide a finger along the graph to read every 5 minutes.
-                        detectHorizontalDragGestures(
-                            onDragStart = { offset ->
-                                select(SmoothCurve.nearestIndex(offset.x, size.width.toFloat(), values.size))
-                            },
-                        ) { change, _ ->
-                            change.consume()
-                            select(SmoothCurve.nearestIndex(change.position.x, size.width.toFloat(), values.size))
-                        }
-                    },
-            ) {
-                fun yOf(v: Double) = size.height * (1f - (ln(1 + v) / ln(1 + scaleTop)).toFloat().coerceIn(0f, 1f))
+                        .pointerInput(forecast) {
+                            // Slide a finger along the graph to read every 5 minutes.
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    select(SmoothCurve.nearestIndex(offset.x, size.width.toFloat(), values.size))
+                                },
+                            ) { change, _ ->
+                                change.consume()
+                                select(SmoothCurve.nearestIndex(change.position.x, size.width.toFloat(), values.size))
+                            }
+                        },
+                ) {
+                    fun yOf(v: Double) = size.height * (1f - (ln(1 + v) / ln(1 + scaleTop)).toFloat().coerceIn(0f, 1f))
 
-                for (band in Intensity.entries.drop(1)) {
-                    val y = yOf(band.minMmPerHour)
-                    drawLine(
-                        color = guide,
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 1.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
-                    )
-                }
-
-                val step = if (values.size > 1) size.width / (values.size - 1) else size.width
-                val xs = FloatArray(values.size) { it * step }
-                // Below the drizzle threshold counts as dry, so dry spells sit flat on the baseline;
-                // the steps are softened so a shower fades in and out instead of jumping.
-                val heights = FloatArray(values.size) { i ->
-                    val v = values[i]
-                    if (v < Intensity.LIGHT.minMmPerHour) 0f else size.height - yOf(v)
-                }
-                val soft = SmoothCurve.soften(heights)
-                val ys = FloatArray(values.size) { i -> size.height - soft[i] }
-                if (values.isNotEmpty() && ys.any { it < size.height }) {
-                    val line = Path().apply {
-                        moveTo(xs[0], ys[0])
-                        for (seg in SmoothCurve.segments(xs, ys)) {
-                            cubicTo(seg.c1x, seg.c1y, seg.c2x, seg.c2y, seg.x, seg.y)
-                        }
-                    }
-                    val area = Path().apply {
-                        addPath(line)
-                        lineTo(xs.last(), size.height)
-                        lineTo(xs.first(), size.height)
-                        close()
-                    }
-                    // Colour follows height (light at the bottom, heavy at the top) and what falls:
-                    // each run of rain, sleet, snow or hail gets its own colours.
-                    for ((type, run) in forecast.typeRuns()) {
-                        val (light, moderate, heavy) = shades(type)
-                        val brush = Brush.verticalGradient(
-                            0f to heavy,
-                            (yOf(Intensity.HEAVY.minMmPerHour) / size.height) to heavy,
-                            (yOf(Intensity.MODERATE.minMmPerHour) / size.height) to moderate,
-                            1f to light,
-                            startY = 0f,
-                            endY = size.height,
+                    for (band in Intensity.entries.drop(1)) {
+                        val y = yOf(band.minMmPerHour)
+                        drawLine(
+                            color = guide,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
                         )
-                        val left = if (run.first == 0) -step else xs[run.first] - step / 2
-                        val right = if (run.last == values.lastIndex) size.width + step else xs[run.last] + step / 2
-                        clipRect(left = left, top = -step, right = right, bottom = size.height + step) {
-                            drawPath(area, brush, alpha = 0.55f)
-                            drawPath(
-                                line,
-                                brush,
-                                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                            )
+                    }
+
+                    val step = if (values.size > 1) size.width / (values.size - 1) else size.width
+                    val xs = FloatArray(values.size) { it * step }
+                    // Below the drizzle threshold counts as dry, so dry spells sit flat on the baseline;
+                    // the steps are softened so a shower fades in and out instead of jumping.
+                    val heights = FloatArray(values.size) { i ->
+                        val v = values[i]
+                        if (v < Intensity.LIGHT.minMmPerHour) 0f else size.height - yOf(v)
+                    }
+                    val soft = SmoothCurve.soften(heights)
+                    val ys = FloatArray(values.size) { i -> size.height - soft[i] }
+                    if (values.isNotEmpty() && ys.any { it < size.height }) {
+                        val line = Path().apply {
+                            moveTo(xs[0], ys[0])
+                            for (seg in SmoothCurve.segments(xs, ys)) {
+                                cubicTo(seg.c1x, seg.c1y, seg.c2x, seg.c2y, seg.x, seg.y)
+                            }
+                        }
+                        val area = Path().apply {
+                            addPath(line)
+                            lineTo(xs.last(), size.height)
+                            lineTo(xs.first(), size.height)
+                            close()
+                        }
+                        // Colour follows height and what falls, in the radar map's own classes: each
+                        // class colour sits at the height of its lower edge.
+                        for ((type, run) in forecast.typeRuns()) {
+                            val colors = paletteOf(type)
+                            val stops = PrecipPalette.thresholds
+                                .mapIndexed { i, mm -> (yOf(mm) / size.height).coerceIn(0f, 1f) to colors[i] }
+                                .sortedBy { it.first }
+                                .toTypedArray()
+                            val brush = Brush.verticalGradient(*stops, startY = 0f, endY = size.height)
+                            val left = if (run.first == 0) -step else xs[run.first] - step / 2
+                            val right = if (run.last == values.lastIndex) size.width + step else xs[run.last] + step / 2
+                            clipRect(left = left, top = -step, right = right, bottom = size.height + step) {
+                                drawPath(area, brush, alpha = 0.8f)
+                                drawPath(
+                                    line,
+                                    brush,
+                                    style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                )
+                            }
                         }
                     }
+                    selected?.takeIf { it in values.indices }?.let { i ->
+                        val x = xs[i]
+                        drawLine(selectedColor.copy(alpha = 0.5f), Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
+                        drawCircle(selectedColor, radius = 5.dp.toPx(), center = Offset(x, ys[i]))
+                        drawCircle(surface, radius = 2.5.dp.toPx(), center = Offset(x, ys[i]))
+                    }
+                    drawLine(baseline, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
                 }
-                selected?.takeIf { it in values.indices }?.let { i ->
-                    val x = xs[i]
-                    drawLine(selectedColor.copy(alpha = 0.5f), Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
-                    drawCircle(selectedColor, radius = 5.dp.toPx(), center = Offset(x, ys[i]))
-                    drawCircle(surface, radius = 2.5.dp.toPx(), center = Offset(x, ys[i]))
+                Column(
+                    modifier = Modifier
+                        .height(graphHeight)
+                        .padding(start = 6.dp),
+                ) {
+                    // Band labels, roughly aligned with the dashed lines.
+                    BandLabels(scaleTop, emptyText, graphHeight.value)
                 }
-                drawLine(baseline, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
             }
-            Column(
-                modifier = Modifier
-                    .height(graphHeight)
-                    .padding(start = 6.dp),
-            ) {
-                // Band labels, roughly aligned with the dashed lines.
-                BandLabels(scaleTop, emptyText, graphHeight.value)
-            }
+            Spacer(Modifier.height(6.dp))
+            TimeAxis(forecast, zone)
         }
-        Spacer(Modifier.height(6.dp))
-        TimeAxis(forecast, zone)
+        // The legend lies exactly over the graph, readout and time axis; a tap closes it.
+        if (legend.value) LegendOverlay(onClose = { legend.value = false }, modifier = Modifier.matchParentSize())
     }
 }
 
@@ -261,10 +266,10 @@ private fun TimeAxis(forecast: RainForecast, zone: ZoneId) {
 
 private const val SCALE_MIN_TOP = 20.0
 
-/** Light, moderate and heavy colour for what falls; they match the radar map. */
-fun shades(type: PrecipType): Triple<Color, Color, Color> = when (type) {
-    PrecipType.RAIN -> Triple(GeenRegenColors.RainLight, GeenRegenColors.RainModerate, GeenRegenColors.RainHeavy)
-    PrecipType.SLEET -> Triple(GeenRegenColors.SleetLight, GeenRegenColors.SleetModerate, GeenRegenColors.SleetHeavy)
-    PrecipType.SNOW -> Triple(GeenRegenColors.SnowLight, GeenRegenColors.SnowModerate, GeenRegenColors.SnowHeavy)
-    PrecipType.HAIL -> Triple(GeenRegenColors.HailLight, GeenRegenColors.HailModerate, GeenRegenColors.HailHeavy)
+/** The radar map's colour classes for what falls (see [PrecipPalette]). */
+fun paletteOf(type: PrecipType): List<Color> = when (type) {
+    PrecipType.RAIN -> PrecipPalette.rain
+    PrecipType.SLEET -> PrecipPalette.sleet
+    PrecipType.SNOW -> PrecipPalette.snow
+    PrecipType.HAIL -> PrecipPalette.hail
 }

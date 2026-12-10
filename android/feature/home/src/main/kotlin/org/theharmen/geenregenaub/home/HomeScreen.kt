@@ -79,6 +79,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.time.toJavaInstant
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -95,7 +96,7 @@ fun HomeScreen(
     onRefreshMore: () -> Unit = {},
     /** Extra cards at the bottom of the screen, e.g. the weather forecast summary. */
     bottomContent: @Composable () -> Unit = {},
-    radarContent: @Composable () -> Unit = {},
+    radarContent: @Composable (selectedTime: Instant?) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
@@ -195,7 +196,7 @@ internal fun HomeContent(
     modifier: Modifier = Modifier,
     zone: ZoneId = ZoneId.systemDefault(),
     bottomContent: @Composable () -> Unit = {},
-    radarContent: @Composable () -> Unit = {},
+    radarContent: @Composable (selectedTime: Instant?) -> Unit = {},
 ) {
     Scaffold(modifier = modifier) { padding ->
         PullToRefreshBox(
@@ -226,15 +227,17 @@ internal fun HomeContent(
                 }
 
                 val forecast = state.forecast
+                // The moment picked on the rain graph; the radar card below shows the same moment.
+                var selectedTime by remember { mutableStateOf<Instant?>(null) }
                 if (forecast != null) {
-                    ForecastSection(forecast, state.now, zone)
+                    ForecastSection(forecast, state.now, zone, selectedTime) { selectedTime = it }
                 } else if (!needsPlace && (state.isRefreshing || !state.hasLoaded)) {
                     Loading()
                 }
 
                 state.failure?.let { ErrorCard(it, onRefresh, onChoosePlace) }
 
-                radarContent()
+                radarContent(selectedTime)
 
                 if (forecast != null && needsPlace) {
                     PermissionCard(onRequestPermission, onChoosePlace)
@@ -414,7 +417,13 @@ private fun TemporaryPlaceBar(place: Place, settings: LocationSettings, zone: Zo
 internal fun Place.shortName(): String = name.substringBefore(',').trim()
 
 @Composable
-private fun ForecastSection(cached: CachedForecast, now: Instant, zone: ZoneId) {
+private fun ForecastSection(
+    cached: CachedForecast,
+    now: Instant,
+    zone: ZoneId,
+    selectedTime: Instant?,
+    onSelectTime: (Instant?) -> Unit,
+) {
     val remaining = cached.forecast.remainingAt(now)
     if (remaining == null) {
         // Everything we have is in the past: say so instead of a stale verdict.
@@ -434,6 +443,10 @@ private fun ForecastSection(cached: CachedForecast, now: Instant, zone: ZoneId) 
     if (cached.isDemo) Notice(stringResource(R.string.home_demo))
     if (cached.stale) Notice(stringResource(R.string.home_stale))
 
+    val legendOpen = remember { mutableStateOf(false) }
+    val selectedIndex = selectedTime?.let { t ->
+        remaining.intensities.indices.firstOrNull { remaining.timeOf(it).toJavaInstant() == t }
+    }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth(),
@@ -443,6 +456,7 @@ private fun ForecastSection(cached: CachedForecast, now: Instant, zone: ZoneId) 
                 GraphTitle(
                     text = stringResource(R.string.home_graph_title),
                     style = MaterialTheme.typography.titleSmall,
+                    onInfo = { legendOpen.value = !legendOpen.value },
                     modifier = Modifier.weight(1f),
                 )
                 Text(
@@ -457,6 +471,9 @@ private fun ForecastSection(cached: CachedForecast, now: Instant, zone: ZoneId) 
                 zone = zone,
                 summary = graphSummary(remaining, headline, detail),
                 modifier = Modifier.fillMaxWidth(),
+                selectedIndex = selectedIndex,
+                onSelect = { i -> onSelectTime(i?.let { remaining.timeOf(it).toJavaInstant() }) },
+                legendOpen = legendOpen,
             )
         }
     }

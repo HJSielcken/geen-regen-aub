@@ -29,7 +29,9 @@ class MainActivity : ComponentActivity() {
                     bottomContent = { WeatherSections(viewModel = weather) },
                     onOpenMap = { startActivity(RadarMapActivity.intent(this)) },
                     onPickOnMap = { startActivity(RadarMapActivity.intent(this, pickPlace = true)) },
-                    radarContent = { RadarPreview(onOpen = { startActivity(RadarMapActivity.intent(this)) }) },
+                    radarContent = { time ->
+                        RadarPreview(onOpen = { startActivity(RadarMapActivity.intent(this)) }, selectedTime = time)
+                    },
                 )
             }
         }
