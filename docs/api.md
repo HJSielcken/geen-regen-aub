@@ -141,6 +141,38 @@ One frame from the list above (use its `url`). A frame id names one KNMI file an
 picture never changes: `Cache-Control: max-age=86400, immutable`. 404 once it has expired (frames
 older than an hour are dropped).
 
+## `GET /v1/wind`
+
+The wind forecast on a regular grid, for the animated wind map. The relay asks Open-Meteo's hourly
+10 m wind for every grid point in one request and shares the answer for up to 2 hours.
+
+### 200 OK
+
+```json
+{
+  "generated_at": "2026-12-10T17:00:12Z",
+  "bounds": { "north": 57.0, "south": 48.0, "east": 13.0, "west": -2.0 },
+  "nx": 31,
+  "ny": 19,
+  "interval_minutes": 60,
+  "unit": "m/s",
+  "frames": [
+    { "time": "2026-12-10T17:00:00Z", "u": [7.1, 6.9], "v": [7.1, 7.4] }
+  ],
+  "attribution": "Weather data: Open-Meteo.com, CC BY 4.0"
+}
+```
+
+- The grid points sit on `bounds` and every `(east - west) / (nx - 1)` degrees in between (0.5°),
+  in plain latitude/longitude. `u` and `v` hold `nx * ny` values each, row by row from north to
+  south, and west to east within a row: index `row * nx + col` is at
+  `north - row * step`, `west + col * step`.
+- `u` is the eastward and `v` the northward wind in m/s (so a south-westerly wind has both
+  positive), 10 m above the ground, rounded to 0.1.
+- `frames` are hourly, from the current hour up to a day ahead, oldest first.
+- `Cache-Control: max-age=600`. 503 when Open-Meteo has not answered and nothing younger than
+  12 hours is cached.
+
 ## `GET /healthz`
 
 No authentication. Returns `{"status": "ok", ...}` with booleans about the configuration, never

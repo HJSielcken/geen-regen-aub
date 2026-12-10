@@ -32,4 +32,11 @@
     <string name="map_save_name">Naam, bijvoorbeeld Thuis of Werk</string>
     <string name="map_save_confirm">Bewaar</string>
     <string name="map_save_cancel">Annuleren</string>
+    <string name="map_layer_rain">Regen</string>
+    <string name="map_layer_wind">Wind</string>
+    <string name="map_wind_loading">Wind laden…</string>
+    <string name="map_wind_error">De wind is nu niet te laden.</string>
+    <string name="map_wind_kmh">%1$d km/u</string>
+    <string name="map_wind_hour">Tijdstip van de windkaart</string>
+    <string name="map_wind_attribution">Winddata: Open-Meteo.com, CC BY 4.0 · Kaart: OpenFreeMap © OpenMapTiles, data © OpenStreetMap</string>
 </resources>

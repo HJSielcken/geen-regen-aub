@@ -1,6 +1,8 @@
 package org.theharmen.geenregenaub.map
 
 import android.os.Bundle
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,10 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -33,7 +39,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -56,6 +68,7 @@ import org.maplibre.android.geometry.LatLngQuad
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.layers.SymbolLayer
@@ -66,6 +79,7 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import org.theharmen.geenregenaub.data.isSameSpot
 import org.theharmen.geenregenaub.data.radar.RadarBounds
+import org.theharmen.geenregenaub.data.wind.WindField
 import org.theharmen.geenregenaub.domain.RainForecast
 import org.theharmen.geenregenaub.domain.remainingAt
 import org.theharmen.geenregenaub.home.RainGraph
@@ -74,6 +88,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 private const val RADAR_SOURCE = "radar"
@@ -82,6 +97,8 @@ private const val PIN_SOURCE = "pin"
 private const val PIN_LAYER = "pin-layer"
 private const val POINT_SOURCE = "point"
 private const val POINT_LAYER = "point-layer"
+private const val WIND_SOURCE = "wind"
+private const val WIND_LAYER = "wind-layer"
 
 /**
  * Animated radar: the past hour as measured, then the 2-hour forecast, over a map of the Netherlands.
@@ -143,6 +160,14 @@ fun RadarMapScreen(
             ) {
                 Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.map_back))
             }
+            LayerSwitch(
+                layer = state.layer,
+                onSelect = viewModel::showLayer,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(12.dp),
+            )
         }
 
         Column(
@@ -160,6 +185,13 @@ fun RadarMapScreen(
                     onClose = viewModel::dismissPoint,
                     onSave = { naming = true },
                     onUse = { viewModel.useTemporarily(onPlaceChosen) },
+                )
+            } else if (!pickPlace && state.layer == MapLayer.WIND) {
+                WindControls(
+                    state = state,
+                    onSelectHour = viewModel::selectWindHour,
+                    onRetry = viewModel::loadWind,
+                    modifier = Modifier,
                 )
             } else if (!pickPlace) {
                 Controls(
@@ -209,6 +241,15 @@ internal fun RadarMap(
         MapLibre.getInstance(context)
         MapView(context).apply { onCreate(Bundle()) }
     }
+    // Moving wind streaks over the map; only the full map has them.
+    val particles = remember { if (interactive) WindParticleView(context) else null }
+    val container = remember {
+        FrameLayout(context).apply {
+            val fill = ViewGroup.LayoutParams.MATCH_PARENT
+            addView(mapView, FrameLayout.LayoutParams(fill, fill))
+            particles?.let { addView(it, FrameLayout.LayoutParams(fill, fill)) }
+        }
+    }
 
     DisposableEffect(lifecycle, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -232,6 +273,7 @@ internal fun RadarMap(
     // Base map and pin layer; redone when the theme changes.
     LaunchedEffect(mapView, dark) {
         mapView.getMapAsync { map ->
+            particles?.map = map
             map.uiSettings.isRotateGesturesEnabled = false
             map.uiSettings.isTiltGesturesEnabled = false
             if (!interactive) map.uiSettings.setAllGesturesEnabled(false)
@@ -343,7 +385,177 @@ internal fun RadarMap(
         }
     }
 
-    AndroidView(factory = { mapView }, modifier = modifier)
+    // Rain or wind: hide the other layer.
+    val showWind = state.layer == MapLayer.WIND
+    LaunchedEffect(style, showWind, image != null) {
+        val s = style ?: return@LaunchedEffect
+        s.getLayer(RADAR_LAYER)?.setProperties(PropertyFactory.visibility(if (showWind) Property.NONE else Property.VISIBLE))
+        s.getLayer(WIND_LAYER)?.setProperties(PropertyFactory.visibility(if (showWind) Property.VISIBLE else Property.NONE))
+    }
+
+    // Wind speed colours under the streaks, for the hour on show.
+    val windField: WindField? = state.wind?.frames?.getOrNull(state.windIndex)
+    val windPicture = remember(windField) { windField?.let { WindColors.bitmap(it) } }
+    LaunchedEffect(style, windPicture) {
+        val s = style ?: return@LaunchedEffect
+        val picture = windPicture ?: return@LaunchedEffect
+        val field = windField ?: return@LaunchedEffect
+        val source = s.getSourceAs<ImageSource>(WIND_SOURCE)
+        if (source == null) {
+            s.addSource(
+                ImageSource(
+                    WIND_SOURCE,
+                    quad(RadarBounds(field.north, field.south, field.east, field.west)),
+                    picture,
+                ),
+            )
+            s.addLayerBelow(
+                RasterLayer(WIND_LAYER, WIND_SOURCE).withProperties(
+                    PropertyFactory.rasterOpacity(0.7f),
+                    PropertyFactory.rasterFadeDuration(0f),
+                    PropertyFactory.rasterResampling("linear"),
+                    PropertyFactory.visibility(if (state.layer == MapLayer.WIND) Property.VISIBLE else Property.NONE),
+                ),
+                s.layers.firstOrNull { it is SymbolLayer }?.id ?: PIN_LAYER,
+            )
+        } else {
+            source.setImage(picture)
+        }
+    }
+
+    // The streaks run only while the wind map is on show.
+    LaunchedEffect(particles, windField, showWind) {
+        val view = particles ?: return@LaunchedEffect
+        view.windField = windField
+        view.running = showWind && windField != null
+    }
+
+    AndroidView(factory = { container }, modifier = modifier)
+}
+
+@Composable
+private fun LayerSwitch(layer: MapLayer, onSelect: (MapLayer) -> Unit, modifier: Modifier) {
+    val options = listOf(MapLayer.RAIN to R.string.map_layer_rain, MapLayer.WIND to R.string.map_layer_wind)
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f)),
+    ) {
+        SingleChoiceSegmentedButtonRow(Modifier.padding(4.dp)) {
+            options.forEachIndexed { index, (option, label) ->
+                SegmentedButton(
+                    selected = layer == option,
+                    onClick = { onSelect(option) },
+                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                ) {
+                    Text(stringResource(label))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WindControls(
+    state: RadarMapState,
+    onSelectHour: (Int) -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f)),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            val wind = state.wind
+            when {
+                wind == null && state.windFailed -> {
+                    Message(stringResource(R.string.map_wind_error))
+                    OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.map_retry)) }
+                }
+                wind == null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(R.string.map_wind_loading), style = MaterialTheme.typography.bodyLarge)
+                }
+                else -> {
+                    val index = state.windIndex.coerceIn(0, wind.frames.lastIndex)
+                    val time = wind.frames[index].time
+                    Text(
+                        windHourLabel(time),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (wind.frames.size > 1) {
+                        val hourDescription = stringResource(R.string.map_wind_hour)
+                        Slider(
+                            value = index.toFloat(),
+                            onValueChange = { onSelectHour(it.roundToInt()) },
+                            valueRange = 0f..wind.frames.lastIndex.toFloat(),
+                            steps = (wind.frames.size - 2).coerceAtLeast(0),
+                            modifier = Modifier.semantics {
+                                contentDescription = hourDescription
+                            },
+                        )
+                    }
+                    WindLegend()
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.map_wind_attribution),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** "Nu" for the current hour, else e.g. "do 18:00". */
+@Composable
+private fun windHourLabel(time: Instant): String {
+    val now = Instant.now()
+    if (kotlin.math.abs(Duration.between(time, now).toMinutes()) < 30) return stringResource(R.string.map_now)
+    return windHour.format(time.atZone(ZoneId.systemDefault()))
+}
+
+private val windHour = DateTimeFormatter.ofPattern("EEE HH:mm", java.util.Locale.forLanguageTag("nl-NL"))
+
+/** The speed colours, labelled in km/h. */
+@Composable
+private fun WindLegend() {
+    val labels = listOf(0, 25, 50, 75, 100)
+    val maxKmh = WindColors.maxSpeed * 3.6f
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(8.dp)
+            .clip(RoundedCornerShape(4.dp)),
+    ) {
+        val steps = 48
+        val w = size.width / steps
+        for (i in 0 until steps) {
+            val speed = (i + 0.5f) / steps * WindColors.maxSpeed
+            drawRect(
+                color = ComposeColor(WindColors.color(speed)),
+                topLeft = Offset(i * w, 0f),
+                size = Size(w + 1f, size.height),
+            )
+        }
+    }
+    Spacer(Modifier.height(2.dp))
+    Box(Modifier.fillMaxWidth()) {
+        labels.forEach { kmh ->
+            val fraction = (kmh / maxKmh).coerceIn(0f, 1f)
+            Text(
+                if (kmh == labels.last()) stringResource(R.string.map_wind_kmh, kmh) else kmh.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(BiasAlignment(fraction * 2f - 1f, 0f)),
+            )
+        }
+    }
 }
 
 private fun quad(b: RadarBounds) = LatLngQuad(
