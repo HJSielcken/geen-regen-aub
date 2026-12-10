@@ -263,13 +263,15 @@ export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
       </button>
       <div class="layer-switch" role="radiogroup" aria-label="Kaartlaag">
         {(['rain', 'wind'] as const).map((l) => (
-          <button role="radio" aria-checked={layer === l} class={layer === l ? 'on' : ''} onClick={() => setLayer(l)}>
-            {layer === l && (
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z" fill="currentColor" />
-              </svg>
-            )}
-            {l === 'rain' ? 'Regen' : 'Wind'}
+          <button
+            role="radio"
+            aria-checked={layer === l}
+            class={layer === l ? 'on' : ''}
+            onClick={() => setLayer(l)}
+            aria-label={l === 'rain' ? 'Regen' : 'Wind'}
+            title={l === 'rain' ? 'Regen' : 'Wind'}
+          >
+            <Glyph name={l === 'rain' ? 'ic_layer_rain' : 'ic_layer_wind'} size={16} />
           </button>
         ))}
       </div>

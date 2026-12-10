@@ -440,32 +440,36 @@ internal fun RadarMap(
 /** A small pill to switch between rain and wind: two short labels, the chosen one filled. */
 @Composable
 private fun LayerSwitch(layer: MapLayer, onSelect: (MapLayer) -> Unit, modifier: Modifier) {
-    val options = listOf(MapLayer.RAIN to R.string.map_layer_rain, MapLayer.WIND to R.string.map_layer_wind)
+    val options = listOf(
+        Triple(MapLayer.RAIN, R.string.map_layer_rain, R.drawable.ic_layer_rain),
+        Triple(MapLayer.WIND, R.string.map_layer_wind, R.drawable.ic_layer_wind),
+    )
     val colors = MaterialTheme.colorScheme
     Row(
         modifier
-            .height(32.dp)
+            .height(28.dp)
             .clip(CircleShape)
             .background(colors.surfaceContainer.copy(alpha = 0.92f))
             .selectableGroup()
-            .padding(3.dp),
+            .padding(2.dp),
     ) {
-        options.forEach { (option, label) ->
+        options.forEach { (option, label, icon) ->
             val selected = layer == option
+            // An icon each, named for TalkBack: rain or wind.
             Box(
                 Modifier
                     .fillMaxHeight()
                     .clip(CircleShape)
                     .background(if (selected) colors.primary else ComposeColor.Transparent)
                     .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(option) })
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    stringResource(label),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                Icon(
+                    painterResource(icon),
+                    contentDescription = stringResource(label),
+                    tint = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
