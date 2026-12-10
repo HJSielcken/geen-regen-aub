@@ -123,10 +123,29 @@ interface PlaceProps {
 }
 
 /** The small looping radar map on the home page, as the app's RadarPreview. Tap it to open the full map. */
-export function RadarPreview({ lat, lon, onOpen }: PlaceProps & { onOpen: () => void }) {
+export function RadarPreview({
+  lat,
+  lon,
+  onOpen,
+  selectedTime,
+}: PlaceProps & { onOpen: () => void; /** A moment picked on the graph: hold there. */ selectedTime?: number | null }) {
   const container = useRef<HTMLDivElement>(null);
   const { map, loaded } = useMap(container, lat, lon, false, 7);
-  const { data, index, failed } = useRadarFrames();
+  const { data, index, setIndex, setPlaying, failed } = useRadarFrames();
+
+  // While a moment is picked on the rain graph, show that frame; let go and the loop carries on.
+  useEffect(() => {
+    if (selectedTime == null || !data) {
+      setPlaying(true);
+      return;
+    }
+    let best = 0;
+    data.frames.forEach((f, k) => {
+      if (Math.abs(Date.parse(f.time) - selectedTime) < Math.abs(Date.parse(data.frames[best].time) - selectedTime)) best = k;
+    });
+    setPlaying(false);
+    setIndex(best);
+  }, [selectedTime, data]);
 
   useEffect(() => {
     const m = map.current;

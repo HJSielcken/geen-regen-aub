@@ -111,6 +111,7 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
     private var playJob: Job? = null
     private var resumeJob: Job? = null
     private var autoplayed = false
+    private var held = false
 
     init {
         viewModelScope.launch {
@@ -184,6 +185,27 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
             delay(RESUME_AFTER_MS)
             resume()
         }
+    }
+
+    /**
+     * Shows the frame closest to [time] and stays there while the rain graph elsewhere (the home
+     * screen) has that moment picked; `null` lets the animation carry on.
+     */
+    fun holdAt(time: Instant?) {
+        if (time == null) {
+            if (held) {
+                held = false
+                resume()
+            }
+            return
+        }
+        val frames = _state.value.frames?.frames ?: return
+        val index = frames.indices.minByOrNull { kotlin.math.abs(Duration.between(frames[it].time, time).seconds) }
+            ?: return
+        held = true
+        resumeJob?.cancel()
+        pause()
+        _state.update { it.copy(index = index) }
     }
 
     /**

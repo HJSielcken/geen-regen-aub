@@ -1,9 +1,9 @@
 import { rainGraphFraction, rainGraphTop, rainTypeRuns, smoothPath, soften } from 'bridge';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PrecipType } from './api';
-import { PRECIP_COLORS, PRECIP_DUTCH } from './colors';
+import { PALETTE, PRECIP_DUTCH, THRESHOLDS } from './colors';
 import { clock, mmPerHour } from './format';
-import { LegendMark } from './Legend';
+import { LegendMark, LegendOverlay } from './Legend';
 
 const LIGHT = 0.1;
 const MODERATE = 2.5;
@@ -21,6 +21,9 @@ interface Props {
   /** Pass both to steer the marker from outside (the full map keeps it in step with its frames). */
   selected?: number | null;
   onSelect?: (index: number | null) => void;
+  /** Pass both to open the colour legend from outside (the heading's "i"); else the graph keeps its own. */
+  legendOpen?: boolean;
+  onLegendOpen?: (open: boolean) => void;
 }
 
 /** Keeps track of an element's width in px. */
@@ -42,8 +45,12 @@ function useWidth() {
  * dashed lines at moderate and heavy with their names beside them, each run of rain, sleet, snow or
  * hail in its own colours. Tap or slide along it to read a moment; tap the same moment again to let go.
  */
-export function RainGraph({ startMs, values, types, stepMinutes, height = 180, legendMark, selected, onSelect }: Props) {
+export function RainGraph(props: Props) {
+  const { startMs, values, types, stepMinutes, height = 180, legendMark, selected, onSelect } = props;
   const [own, setOwn] = useState<number | null>(null);
+  const [ownLegend, setOwnLegend] = useState(false);
+  const legendOpen = props.onLegendOpen ? !!props.legendOpen : ownLegend;
+  const setLegend = props.onLegendOpen ?? setOwnLegend;
   const [box, width] = useWidth();
   const dragging = useRef(false);
   useEffect(() => setOwn(null), [startMs]);
@@ -95,7 +102,7 @@ export function RainGraph({ startMs, values, types, stepMinutes, height = 180, l
     <figure class="graph">
       <div class="graph-readout" aria-live="polite">
         {readout}
-        {legendMark && <LegendMark />}
+        {legendMark && <LegendMark onClick={() => setLegend(!legendOpen)} />}
       </div>
       <div class="graph-row">
         <div class="graph-draw" ref={box} style={{ height: `${H}px` }}>
@@ -121,16 +128,17 @@ export function RainGraph({ startMs, values, types, stepMinutes, height = 180, l
           >
             <defs>
               {runs.map((run, k) => {
-                const [light, moderate, heavy] = PRECIP_COLORS[run.type];
+                // The radar map's own classes, each colour at the height where its class starts.
+                const stops = THRESHOLDS.map((mm, i) => ({ at: Math.min(1, Math.max(0, bandY(mm) / H)), color: PALETTE[run.type][i] }))
+                  .sort((a, b) => a.at - b.at);
                 const left = run.first === 0 ? -step : xs[run.first] - step / 2;
                 const right = run.last === n - 1 ? W + step : xs[run.last] + step / 2;
                 return (
                   <>
                     <linearGradient id={`rain-${k}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={H}>
-                      <stop offset="0" stop-color={heavy} />
-                      <stop offset={bandY(HEAVY) / H} stop-color={heavy} />
-                      <stop offset={bandY(MODERATE) / H} stop-color={moderate} />
-                      <stop offset="1" stop-color={light} />
+                      {stops.map((s) => (
+                        <stop offset={s.at} stop-color={s.color} />
+                      ))}
                     </linearGradient>
                     <clipPath id={`run-${k}`}>
                       <rect x={left} y={-step} width={right - left} height={H + 2 * step} />
@@ -145,7 +153,7 @@ export function RainGraph({ startMs, values, types, stepMinutes, height = 180, l
             {wet &&
               runs.map((_, k) => (
                 <g clip-path={`url(#run-${k})`}>
-                  <path d={area} fill={`url(#rain-${k})`} opacity="0.55" />
+                  <path d={area} fill={`url(#rain-${k})`} opacity="0.8" />
                   <path
                     d={line}
                     fill="none"
@@ -179,6 +187,7 @@ export function RainGraph({ startMs, values, types, stepMinutes, height = 180, l
           </span>
         ))}
       </div>
+      {legendOpen && <LegendOverlay onClose={() => setLegend(false)} />}
     </figure>
   );
 }

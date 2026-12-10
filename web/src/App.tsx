@@ -64,6 +64,9 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
   const [fetchedAt, setFetchedAt] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [mapOpen, setMapOpen] = useState(false);
+  // The moment picked on the graph (the radar card shows the same moment) and the colour legend.
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [legendOpen, setLegendOpen] = useState(false);
 
   const pick = (p: Place) => {
     localStorage.setItem(PLACE_KEY, JSON.stringify(p));
@@ -98,6 +101,7 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
       airQuality(place.lat, place.lon).then((a) => !cancelled && setAir(a), () => {});
     };
     setForecast(null);
+    setSelectedIndex(null);
     setSky(null);
     setAir(null);
     load();
@@ -159,11 +163,17 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
             <div class="graph-head">
               <h2>
                 Komende 2 uur
-                <LegendMark />
+                <LegendMark onClick={() => setLegendOpen(!legendOpen)} />
               </h2>
               <span class="muted small">{updated}</span>
             </div>
-            <RainGraph {...graph} />
+            <RainGraph
+              {...graph}
+              selected={selectedIndex}
+              onSelect={setSelectedIndex}
+              legendOpen={legendOpen}
+              onLegendOpen={setLegendOpen}
+            />
           </section>
         </>
       ) : (
@@ -172,7 +182,12 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
         </p>
       )}
 
-      <RadarPreview lat={place.lat} lon={place.lon} onOpen={() => setMapOpen(true)} />
+      <RadarPreview
+        lat={place.lat}
+        lon={place.lon}
+        onOpen={() => setMapOpen(true)}
+        selectedTime={graph && selectedIndex !== null ? graph.startMs + selectedIndex * graph.stepMinutes * 60_000 : null}
+      />
 
       {sky && <WeatherView weather={sky} air={air} now={now} />}
       {weatherFailed && !sky && (

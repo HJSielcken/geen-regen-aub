@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.theharmen.geenregenaub.ui.theme.isAppInDarkTheme
+import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -35,15 +36,17 @@ private val clock = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
  * A small, looping radar map for the home screen. Tap it to open the full radar map.
+ * While a moment is picked on the rain graph ([selectedTime]), it holds that moment instead.
  * Shows nothing in builds without a relay key.
  */
 @Composable
-fun RadarPreview(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun RadarPreview(onOpen: () -> Unit, modifier: Modifier = Modifier, selectedTime: Instant? = null) {
     val viewModel: RadarMapViewModel = viewModel(key = "radar-preview")
     val state by viewModel.state.collectAsStateWithLifecycle()
     if (state.unavailable) return
 
     LaunchedEffect(state.isReady) { if (state.isReady) viewModel.autoplay() }
+    LaunchedEffect(selectedTime, state.isReady) { if (state.isReady) viewModel.holdAt(selectedTime) }
 
     val openLabel = stringResource(R.string.map_preview_open)
     Card(
