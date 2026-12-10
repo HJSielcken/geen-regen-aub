@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -210,8 +211,8 @@ private fun WindGraph(hours: List<WindHour>, selected: Int, onSelect: (Int?) -> 
 
     fun indexAt(x: Float, width: Float) = SmoothCurve.nearestIndex(x, width, hours.size)
 
-    Row {
-        Column(Modifier.weight(1f)) {
+    Column(Modifier.fillMaxWidth()) {
+        Box {
             Canvas(
                 Modifier
                     .fillMaxWidth()
@@ -274,6 +275,20 @@ private fun WindGraph(hours: List<WindHour>, selected: Int, onSelect: (Int?) -> 
                 drawCircle(surface, 2.5.dp.toPx(), Offset(x, ys[selected]))
                 drawLine(baseline, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
             }
+            // Beaufort labels inside the graph, just above their guide lines at the right, as on the rain graph.
+            for (force in WindTimeline.guideForces) {
+                val frac = (1.0 - WindTimeline.guideKmh(force) / top).toFloat().coerceIn(0f, 1f)
+                Text(
+                    "$force Bft",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = labelColor,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(y = (graphHeight * frac - 16.dp).coerceAtLeast(0.dp)),
+                )
+            }
+        }
+        Column {
             Spacer(Modifier.height(6.dp))
             // Where the wind comes from, every 3 hours: small arrows pointing downwind.
             Canvas(
@@ -299,22 +314,6 @@ private fun WindGraph(hours: List<WindHour>, selected: Int, onSelect: (Int?) -> 
             }
             Spacer(Modifier.height(4.dp))
             TimeLabels(hours, labelColor)
-        }
-        // Beaufort labels beside their guide lines.
-        Box(
-            Modifier
-                .padding(start = 6.dp)
-                .height(graphHeight),
-        ) {
-            for (force in WindTimeline.guideForces) {
-                val frac = (1.0 - WindTimeline.guideKmh(force) / top).toFloat().coerceIn(0f, 1f)
-                Text(
-                    "$force Bft",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = labelColor,
-                    modifier = Modifier.align(BiasAlignment(-1f, frac * 2f - 1f)),
-                )
-            }
         }
     }
 }

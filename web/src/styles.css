@@ -117,7 +117,7 @@ input { font: inherit; color: inherit; }
 .graph-head h2 { flex: 1; font-size: 14px; font-weight: 500; }
 .graph { margin: 0; }
 .graph-readout { position: relative; text-align: center; font-size: 14px; font-weight: 500; color: var(--primary); min-height: 20px; white-space: pre; }
-.graph-row { display: flex; margin-top: 4px; }
+.graph-row { position: relative; display: flex; margin-top: 4px; }
 .graph-draw { flex: 1; min-width: 0; }
 .graph-draw svg { display: block; overflow: visible; touch-action: pan-y; user-select: none; }
 .graph .guide { stroke: var(--outline-variant); stroke-width: 1; stroke-dasharray: 6 6; }
@@ -125,9 +125,10 @@ input { font: inherit; color: inherit; }
 .graph .marker line { stroke: var(--primary); stroke-opacity: 0.5; stroke-width: 1.5; }
 .graph .marker circle { fill: var(--primary); }
 .graph .marker circle.hole { fill: var(--card); }
-.bands { position: relative; width: 32px; margin-left: 4px; font-size: 11px; font-weight: 500; color: var(--muted); }
-.bands span { position: absolute; left: 0; line-height: 16px; }
-.graph-axis { display: flex; margin-top: 6px; padding-right: 36px; font-size: 11px; font-weight: 500; color: var(--muted); }
+/* The band labels sit inside the graph, just above their lines at the right, so the graph has the full width. */
+.bands { position: absolute; top: 0; right: 0; pointer-events: none; font-size: 11px; font-weight: 500; color: var(--muted); }
+.bands span { position: absolute; right: 0; line-height: 16px; white-space: nowrap; }
+.graph-axis { display: flex; margin-top: 6px; font-size: 11px; font-weight: 500; color: var(--muted); }
 .graph-axis span { flex: 1; text-align: center; }
 .graph-axis span.start { text-align: left; }
 .graph-axis span.end { text-align: right; }

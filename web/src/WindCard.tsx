@@ -209,11 +209,11 @@ function WindGraph({ hours, selected, onSelect }: { hours: WindHour[]; selected:
         </div>
         <div class="bands" style={{ height: `${H}px` }} aria-hidden="true">
           {forces.map((f) => (
-            <span style={{ top: `${Math.max(0, yOf(windGuideKmh(f)) - 8)}px` }}>{f} Bft</span>
+            <span style={{ top: `${Math.max(0, yOf(windGuideKmh(f)) - 16)}px` }}>{f} Bft</span>
           ))}
         </div>
       </div>
-      <div class="wt-arrows" style={{ marginRight: '36px' }} aria-hidden="true">
+      <div class="wt-arrows" aria-hidden="true">
         {hours.map((h, i) =>
           i % 3 === 0 ? (
             <svg viewBox="-6 -6 12 12" style={{ left: `${(i / Math.max(1, n - 1)) * 100}%`, transform: `translateX(-50%) rotate(${h.directionDegrees + 180}deg)` }}>
@@ -222,7 +222,7 @@ function WindGraph({ hours, selected, onSelect }: { hours: WindHour[]; selected:
           ) : null,
         )}
       </div>
-      <div class="wt-times" style={{ marginRight: '36px' }}>
+      <div class="wt-times">
         {labels.map((l) => (
           <span style={{ left: `${(l.i / Math.max(1, n - 1)) * 100}%` }} class={l.i === 0 ? 'start' : ''}>
             {l.text}
