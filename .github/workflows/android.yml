@@ -1,5 +1,5 @@
 name: Android
-
+ 
 on:
   push:
     branches: [main]
@@ -7,15 +7,16 @@ on:
   pull_request:
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
-
+ 
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
-
+ 
 permissions:
-  contents: read
+  # write: pushes to main refresh the rolling debug-latest prerelease below.
+  contents: write
   pull-requests: write
-
+ 
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,20 +26,20 @@ jobs:
         working-directory: android
     steps:
       - uses: actions/checkout@v7
-
+ 
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-
+ 
       - uses: gradle/actions/setup-gradle@v6
-
+ 
       - name: Unit tests
         run: ./gradlew --stacktrace :core:domain:test testDebugUnitTest
-
+ 
       - name: Lint
         run: ./gradlew --stacktrace :app:lintDebug
-
+ 
       - name: Set up signing key
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
@@ -49,7 +50,7 @@ jobs:
           else
             echo "::warning::SIGNING_KEYSTORE_BASE64 is not set; the APK is signed with a throwaway debug key."
           fi
-
+ 
       - name: Build APK
         env:
           GEENREGEN_RELAY_SECRET: ${{ secrets.GEENREGEN_RELAY_SECRET }}
@@ -58,7 +59,7 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: ./gradlew --stacktrace :app:assembleDebug
-
+ 
       - name: Upload APK
         id: upload-apk
         uses: actions/upload-artifact@v7
@@ -66,7 +67,23 @@ jobs:
           name: geen-regen-aub-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-
+ 
+      # Rolling prerelease, so the newest main build always has the same download link:
+      # https://github.com/<owner>/<repo>/releases/download/debug-latest/geen-regen-aub-debug.apk
+      - name: Publish to the debug-latest prerelease
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/*.apk geen-regen-aub-debug.apk
+          git tag -f debug-latest && git push -f origin debug-latest
+          gh release view debug-latest > /dev/null 2>&1 || gh release create debug-latest \
+            --prerelease --latest=false --title "Latest debug build" \
+            --notes "Debug APK rebuilt on every push to main."
+          gh release edit debug-latest --notes "Debug APK of ${GITHUB_SHA::7}, build #${GITHUB_RUN_NUMBER}. Rebuilt on every push to main."
+          gh release upload debug-latest geen-regen-aub-debug.apk --clobber
+          echo "📦 **Latest debug APK:** $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/debug-latest/geen-regen-aub-debug.apk" >> "$GITHUB_STEP_SUMMARY"
+ 
       - name: Post APK link on the pull request
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v9
@@ -89,7 +106,7 @@ jobs:
             } else {
               await github.rest.issues.createComment({ owner, repo, issue_number, body });
             }
-
+ 
       - name: Upload lint report
         if: always()
         uses: actions/upload-artifact@v7
@@ -97,3 +114,4 @@ jobs:
           name: lint-report
           path: android/app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
+ 
