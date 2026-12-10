@@ -39,3 +39,23 @@ fun mapBounds(): Array<Double> = arrayOf(
     org.theharmen.geenregenaub.domain.MapArea.EAST,
     org.theharmen.geenregenaub.domain.MapArea.NORTH,
 )
+
+/** Beaufort forces with a guide line on the wind graph (WindTimeline). */
+@JsExport
+fun windGuideForces(): Array<Int> = org.theharmen.geenregenaub.domain.WindTimeline.guideForces.toTypedArray()
+
+/** Lowest km/h of a Beaufort force, where its guide line sits. */
+@JsExport
+fun windGuideKmh(force: Int): Double = org.theharmen.geenregenaub.domain.WindTimeline.guideKmh(force)
+
+/** Top of the wind graph's scale in km/h for the strongest value on it. */
+@JsExport
+fun windScaleTopKmh(maxKmh: Double): Double = org.theharmen.geenregenaub.domain.WindTimeline.scaleTopKmh(maxKmh)
+
+/** Where the wind comes from in degrees, for u (east) and v (north) in m/s. */
+@JsExport
+fun windDirectionFrom(u: Double, v: Double): Double = org.theharmen.geenregenaub.domain.WindTimeline.directionFrom(u, v)
+
+/** The compass needle's next angle, turning from [current] to [target] the short way round. */
+@JsExport
+fun needleAngle(current: Double, target: Double): Double = org.theharmen.geenregenaub.domain.WindTimeline.needleAngle(current, target)

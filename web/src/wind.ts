@@ -1,4 +1,4 @@
-import { windColor } from 'bridge';
+import { windColor, windDirectionFrom } from 'bridge';
 import type { WindResponse } from './api';
 
 type Bounds = WindResponse['bounds'];
@@ -35,6 +35,32 @@ export class WindField {
       lerp(lerp(g[i00], g[i00 + 1], tx), lerp(g[i00 + this.nx], g[i00 + this.nx + 1], tx), ty);
     return [at(this.u), at(this.v)];
   }
+}
+
+/** The wind at one place in one hour, for the timeline card (WindHour in the app). */
+export interface WindHour {
+  time: number;
+  speedKmh: number;
+  gustKmh: number | null;
+  /** Where the wind comes from, degrees. */
+  directionDegrees: number;
+}
+
+/** Hour by hour wind at a place from the map's own grid (WindForecast.timelineAt); empty outside it. */
+export function windTimeline(data: WindResponse, lat: number, lon: number): WindHour[] {
+  const hours: WindHour[] = [];
+  for (const frame of data.frames) {
+    const uv = new WindField(data.bounds, data.nx, data.ny, frame.u, frame.v).sample(lat, lon);
+    if (!uv) continue;
+    const g = frame.gust ? new WindField(data.bounds, data.nx, data.ny, frame.gust, frame.gust).sample(lat, lon) : null;
+    hours.push({
+      time: Date.parse(frame.time),
+      speedKmh: Math.hypot(uv[0], uv[1]) * 3.6,
+      gustKmh: g ? g[0] * 3.6 : null,
+      directionDegrees: windDirectionFrom(uv[0], uv[1]),
+    });
+  }
+  return hours;
 }
 
 const mercX = (lon: number) => (lon + 180) / 360;

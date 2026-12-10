@@ -7,6 +7,7 @@ import kotlinx.serialization.json.Json
 import org.theharmen.geenregenaub.data.FailureReason
 import org.theharmen.geenregenaub.data.RelayConfig
 import org.theharmen.geenregenaub.data.api.RainApiException
+import org.theharmen.geenregenaub.domain.WindTimeline
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -29,6 +30,8 @@ class WindField(
     val ny: Int,
     val u: FloatArray,
     val v: FloatArray,
+    /** Gusts in m/s at the same points; null when the relay sent none. */
+    val gust: FloatArray? = null,
 ) {
     private val latStep = (north - south) / (ny - 1)
     private val lonStep = (east - west) / (nx - 1)
@@ -56,6 +59,20 @@ class WindField(
         return true
     }
 
+    /** Gusts in m/s at [lat], [lon], bilinearly; null outside the grid or without gusts. */
+    fun sampleGust(lat: Double, lon: Double): Float? {
+        val g = gust ?: return null
+        if (!contains(lat, lon)) return null
+        val fy = ((north - lat) / latStep).coerceIn(0.0, (ny - 1).toDouble())
+        val fx = ((lon - west) / lonStep).coerceIn(0.0, (nx - 1).toDouble())
+        val r0 = floor(fy).toInt().coerceAtMost(ny - 2)
+        val c0 = floor(fx).toInt().coerceAtMost(nx - 2)
+        val ty = (fy - r0).toFloat()
+        val tx = (fx - c0).toFloat()
+        val i00 = r0 * nx + c0
+        return lerp(lerp(g[i00], g[i00 + 1], tx), lerp(g[i00 + nx], g[i00 + nx + 1], tx), ty)
+    }
+
     /** Speed in m/s at grid point [row], [col]. */
     fun speedAt(row: Int, col: Int): Float {
         val i = row * nx + col
@@ -65,10 +82,35 @@ class WindField(
     private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 }
 
+/** The wind at one place in one hour, for the timeline card. */
+data class WindHour(
+    val time: Instant,
+    val speedKmh: Double,
+    val gustKmh: Double?,
+    /** Where the wind comes from, degrees. */
+    val directionDegrees: Double,
+)
+
 data class WindForecast(
     val frames: List<WindField>,
     val attribution: String,
 ) {
+    /** Hour by hour wind at [lat], [lon], from the same grid as the map; empty outside it. */
+    fun timelineAt(lat: Double, lon: Double): List<WindHour> {
+        val uv = FloatArray(2)
+        return frames.mapNotNull { field ->
+            if (!field.sample(lat, lon, uv)) return@mapNotNull null
+            val u = uv[0].toDouble()
+            val v = uv[1].toDouble()
+            WindHour(
+                time = field.time,
+                speedKmh = WindTimeline.speedKmh(u, v),
+                gustKmh = field.sampleGust(lat, lon)?.let { it * 3.6 },
+                directionDegrees = WindTimeline.directionFrom(u, v),
+            )
+        }
+    }
+
     /** The hour closest to [time]. */
     fun at(time: Instant): WindField = frames.minBy { kotlin.math.abs(it.time.epochSecond - time.epochSecond) }
 }
@@ -125,7 +167,7 @@ internal class RelayWindRepository(private val baseUrl: String, private val secr
         private data class Bounds(val north: Double, val south: Double, val east: Double, val west: Double)
 
         @Serializable
-        private data class Frame(val time: String, val u: List<Float>, val v: List<Float>)
+        private data class Frame(val time: String, val u: List<Float>, val v: List<Float>, val gust: List<Float>? = null)
 
         /** Parses `GET /v1/wind`. Throws [RainApiException] when the body doesn't fit the contract. */
         internal fun parse(body: String): WindForecast = try {
@@ -144,6 +186,7 @@ internal class RelayWindRepository(private val baseUrl: String, private val secr
                         nx = b.nx,
                         ny = b.ny,
                         u = f.u.toFloatArray(),
+                        gust = f.gust?.takeIf { it.size == b.nx * b.ny }?.toFloatArray(),
                         v = f.v.toFloatArray(),
                     )
                 },

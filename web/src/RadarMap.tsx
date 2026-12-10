@@ -2,13 +2,14 @@ import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 // MapLibre's worker as a bundled module chunk: Vite can't follow MapLibre's own worker URL.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { mapBounds, windScaleMax } from 'bridge';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { mapBounds } from 'bridge';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type PrecipType, type RadarResponse, type WindResponse, radar, wind } from './api';
-import { clock, weekday } from './format';
+import { clock } from './format';
 import { Glyph } from './icons';
 import { RainGraph } from './RainGraph';
-import { WindField, WindParticles, windCss, windPicture } from './wind';
+import { WindCard } from './WindCard';
+import { WindField, WindParticles, windPicture, windTimeline } from './wind';
 
 // OpenFreeMap's worldwide vector style (OpenStreetMap data), as in the app (BaseMap.kt).
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty';
@@ -251,6 +252,32 @@ export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
     particles.current?.setField(field);
   }, [layer, loaded, windData, windIndex]);
 
+  // The wind at the place, from the map's own grid (De Bilt outside it), for the timeline card.
+  const windHours = useMemo(() => {
+    if (!windData) return [];
+    const here = windTimeline(windData, lat, lon);
+    return here.length ? here : windTimeline(windData, 52.1, 5.18);
+  }, [windData, lat, lon]);
+  // Pressing or sliding along the wind graph shows that hour; let go and the map returns to now after a moment.
+  const windResume = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const selectWindHour = (i: number | null) => {
+    if (windResume.current) clearTimeout(windResume.current);
+    windResume.current = null;
+    if (i !== null) {
+      setWindIndex(i);
+      return;
+    }
+    windResume.current = setTimeout(() => {
+      setWindData((w) => {
+        if (w) setWindIndex(Math.max(0, w.frames.findLastIndex((f) => Date.parse(f.time) <= Date.now())));
+        return w;
+      });
+    }, 3000);
+  };
+  useEffect(() => () => {
+    if (windResume.current) clearTimeout(windResume.current);
+  }, []);
+
   // The graph's marker sits on the map's frame while it is a forecast within the two hours.
   const frame = data?.frames[index];
   let graphIndex: number | null = null;
@@ -296,7 +323,11 @@ export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
       </div>
       <div class="map-sheet">
         {layer === 'wind' ? (
-          <WindControls data={windData} failed={windFailed} index={windIndex} onIndex={setWindIndex} />
+          windData ? (
+            <WindCard hours={windHours} selected={windIndex} onSelect={selectWindHour} />
+          ) : (
+            <p class="map-message">{windFailed ? 'De wind is nu niet te laden.' : 'Wind laden…'}</p>
+          )
         ) : failed ? (
           <p class="map-message">De radarbeelden zijn nu niet te laden.</p>
         ) : !data ? (
@@ -306,44 +337,5 @@ export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
         ) : null}
       </div>
     </div>
-  );
-}
-
-const LEGEND_KMH = [0, 25, 50, 75, 100];
-
-/** The hour slider and the speed legend under the wind map, as the app's WindControls. */
-function WindControls(props: { data: WindResponse | null; failed: boolean; index: number; onIndex: (i: number) => void }) {
-  const { data, failed, index, onIndex } = props;
-  if (!data) {
-    return <p class="map-message">{failed ? 'De wind is nu niet te laden.' : 'Wind laden…'}</p>;
-  }
-  const i = Math.min(index, data.frames.length - 1);
-  const time = Date.parse(data.frames[i].time);
-  const label = Math.abs(time - Date.now()) < 30 * 60_000 ? 'Nu' : `${weekday(time)} ${clock(time)}`;
-  const maxKmh = windScaleMax() * 3.6;
-  const stops = Array.from({ length: 13 }, (_, k) => `${windCss(((k / 12) * maxKmh) / 3.6)} ${((k / 12) * 100).toFixed(1)}%`);
-  return (
-    <>
-      <div class="wind-hour">{label}</div>
-      {data.frames.length > 1 && (
-        <input
-          type="range"
-          class="slider"
-          min={0}
-          max={data.frames.length - 1}
-          value={i}
-          aria-label="Tijdstip van de windkaart"
-          onInput={(e) => onIndex(Number((e.target as HTMLInputElement).value))}
-        />
-      )}
-      <div class="wind-bar" style={{ background: `linear-gradient(to right, ${stops.join(', ')})` }} />
-      <div class="wind-labels">
-        {LEGEND_KMH.map((kmh) => (
-          <span style={{ left: `${Math.min(100, (kmh / maxKmh) * 100)}%` }}>
-            {kmh === LEGEND_KMH[LEGEND_KMH.length - 1] ? `${kmh} km/u` : kmh}
-          </span>
-        ))}
-      </div>
-    </>
   );
 }

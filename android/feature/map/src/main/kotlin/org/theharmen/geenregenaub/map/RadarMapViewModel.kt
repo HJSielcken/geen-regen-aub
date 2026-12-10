@@ -102,6 +102,7 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
     private val weather = WeatherData.repository(application)
     private val windRepository = GeenRegenData.windRepository
     private var windJob: Job? = null
+    private var windResumeJob: Job? = null
     private var pointJob: Job? = null
 
     private val _state = MutableStateFlow(RadarMapState())
@@ -315,10 +316,24 @@ class RadarMapViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** Shows hour [index] of the wind forecast. */
-    fun selectWindHour(index: Int) {
+    /**
+     * Shows hour [index] of the wind forecast while a finger is on the wind graph; `null` (let go)
+     * returns to the current hour after a moment, as the rain graph lets the radar play on.
+     */
+    fun selectWindHour(index: Int?) {
         val count = _state.value.wind?.frames?.size ?: return
-        _state.update { it.copy(windIndex = index.coerceIn(0, count - 1)) }
+        windResumeJob?.cancel()
+        if (index != null) {
+            _state.update { it.copy(windIndex = index.coerceIn(0, count - 1)) }
+            return
+        }
+        windResumeJob = viewModelScope.launch {
+            delay(RESUME_AFTER_MS)
+            val frames = _state.value.wind?.frames ?: return@launch
+            val now = Instant.now()
+            val current = frames.indices.minByOrNull { abs(Duration.between(frames[it].time, now).seconds) } ?: 0
+            _state.update { it.copy(windIndex = current) }
+        }
     }
 
     /** Starts the animation once, when the first picture is in. */

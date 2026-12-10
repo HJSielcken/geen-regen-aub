@@ -187,8 +187,33 @@ input { font: inherit; color: inherit; }
   border-radius: 24px; background: color-mix(in srgb, var(--card-high) 95%, transparent);
 }
 .map-message { margin: 4px 0; font-size: 16px; }
-.wind-hour { font-size: 16px; font-weight: 600; }
-.slider { width: 100%; accent-color: var(--primary); margin: 12px 0; }
+/* The wind map's timeline card (WindTimelineCard in the app). */
+.wt-head { position: relative; display: flex; align-items: center; gap: 14px; }
+.wt-head .legend { position: absolute; top: 0; right: 0; }
+.wt-numbers { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; }
+.wt-numbers .dim { color: var(--muted); }
+.wt-speed { font-size: 28px; line-height: 34px; font-weight: 600; }
+.wt-speed span { font-size: 14px; font-weight: 400; color: var(--muted); }
+.wt-compass { flex: none; width: 68px; height: 68px; }
+.wt-compass .face { fill: color-mix(in srgb, var(--text) 5%, transparent); stroke: var(--outline-variant); stroke-width: 1; }
+.wt-compass .tick { stroke: var(--outline-variant); stroke-width: 1.2; }
+.wt-compass text { font-size: 9px; fill: var(--muted); text-anchor: middle; }
+.wt-compass text.north { font-size: 10px; font-weight: 700; fill: var(--text); }
+.wt-compass .needle { transition: transform 350ms ease-out; }
+.wt-compass .needle line { stroke: var(--primary); stroke-width: 2.5; stroke-linecap: round; }
+.wt-compass .needle path, .wt-compass .hub { fill: var(--primary); }
+.wt-body { position: relative; margin-top: 10px; }
+.wt-body.legend-shown > .wt-graph { visibility: hidden; }
+.wt-legend { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; cursor: pointer; }
+.wt-area-top { stop-color: var(--primary); stop-opacity: 0.45; }
+.wt-area-bottom { stop-color: var(--primary); stop-opacity: 0.04; }
+.wt-line { fill: none; stroke: var(--primary); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.wt-gusts { fill: none; stroke: var(--primary); stroke-opacity: 0.55; stroke-width: 1.4; stroke-dasharray: 3 5; stroke-linecap: round; }
+.wt-arrows { position: relative; height: 12px; margin-top: 6px; }
+.wt-arrows svg { position: absolute; top: 0; width: 12px; height: 12px; fill: var(--muted); }
+.wt-times { position: relative; height: 16px; margin-top: 4px; font-size: 11px; font-weight: 500; color: var(--muted); }
+.wt-times span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.wt-times span.start { transform: none; }
 .wind-bar { height: 8px; border-radius: 4px; }
 .wind-labels { position: relative; height: 16px; margin: 2px 6px 0; font-size: 11px; font-weight: 500; color: var(--muted); }
 .wind-labels span { position: absolute; transform: translateX(-50%); white-space: nowrap; }

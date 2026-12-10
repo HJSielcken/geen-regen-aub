@@ -80,6 +80,7 @@ function wind() {
       time: new Date(hour0 + h * H).toISOString(),
       u: Array.from({ length: nx * ny }, (_, i) => -4 + 6 * Math.sin(i / 9 + h / 5)),
       v: Array.from({ length: nx * ny }, (_, i) => -5 + 4 * Math.cos(i / 13 - h / 7)),
+      gust: Array.from({ length: nx * ny }, (_, i) => 1.6 * Math.hypot(-4 + 6 * Math.sin(i / 9 + h / 5), -5 + 4 * Math.cos(i / 13 - h / 7))),
     })),
     attribution: 'Weather data: Open-Meteo.com, CC BY 4.0',
   };

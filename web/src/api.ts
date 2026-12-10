@@ -170,7 +170,8 @@ export interface WindResponse {
   bounds: { north: number; south: number; east: number; west: number };
   nx: number;
   ny: number;
-  frames: { time: string; u: number[]; v: number[] }[];
+  /** `gust` (m/s) may be missing from older relays. */
+  frames: { time: string; u: number[]; v: number[]; gust?: number[] }[];
   attribution: string;
 }
 
