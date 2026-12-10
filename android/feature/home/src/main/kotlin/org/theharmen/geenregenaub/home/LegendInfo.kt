@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -121,11 +120,9 @@ private fun InfoMark(size: Dp, color: Color) {
 @Composable
 fun LegendOverlay(onClose: () -> Unit, modifier: Modifier = Modifier) {
     val label = MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier
-            .clickable(onClickLabel = "Sluiten", onClick = onClose),
-    ) {
+    // No background of its own: it sits on the card where the graph was, so the card just turns
+    // from graph to legend.
+    Box(modifier.clickable(onClickLabel = "Sluiten", onClick = onClose)) {
         Column(
             Modifier.fillMaxSize().padding(vertical = 2.dp),
             verticalArrangement = Arrangement.SpaceEvenly,

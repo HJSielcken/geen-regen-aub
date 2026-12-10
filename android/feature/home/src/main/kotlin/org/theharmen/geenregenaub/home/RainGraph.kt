@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -94,7 +95,8 @@ fun RainGraph(
     val surface = MaterialTheme.colorScheme.surfaceContainerLow
 
     Box(modifier) {
-        Column {
+        // With the legend open, the graph steps aside (keeping its size) and the legend takes its place.
+        Column(Modifier.alpha(if (legend.value) 0f else 1f)) {
             val sel = selected
             Box {
                 Text(
@@ -126,9 +128,21 @@ fun RainGraph(
                         .height(graphHeight)
                         .semantics { contentDescription = summary }
                         .pointerInput(forecast) {
-                            detectTapGestures { offset ->
-                                val index = SmoothCurve.nearestIndex(offset.x, size.width.toFloat(), values.size)
-                                select(if (currentSelected == index) null else index)
+                            if (report != null) {
+                                // Steered (the radar map follows): hold the moment while the finger is
+                                // down, let go and the map plays on.
+                                detectTapGestures(
+                                    onPress = { offset ->
+                                        select(SmoothCurve.nearestIndex(offset.x, size.width.toFloat(), values.size))
+                                        tryAwaitRelease()
+                                        select(null)
+                                    },
+                                )
+                            } else {
+                                detectTapGestures { offset ->
+                                    val index = SmoothCurve.nearestIndex(offset.x, size.width.toFloat(), values.size)
+                                    select(if (currentSelected == index) null else index)
+                                }
                             }
                         }
                         .pointerInput(forecast) {
@@ -137,6 +151,8 @@ fun RainGraph(
                                 onDragStart = { offset ->
                                     select(SmoothCurve.nearestIndex(offset.x, size.width.toFloat(), values.size))
                                 },
+                                onDragEnd = { if (report != null) select(null) },
+                                onDragCancel = { if (report != null) select(null) },
                             ) { change, _ ->
                                 change.consume()
                                 select(SmoothCurve.nearestIndex(change.position.x, size.width.toFloat(), values.size))
@@ -220,7 +236,7 @@ fun RainGraph(
             Spacer(Modifier.height(6.dp))
             TimeAxis(forecast, zone)
         }
-        // The legend lies exactly over the graph, readout and time axis; a tap closes it.
+        // The legend fills the graph's place, on the card's own background; a tap closes it.
         if (legend.value) LegendOverlay(onClose = { legend.value = false }, modifier = Modifier.matchParentSize())
     }
 }
