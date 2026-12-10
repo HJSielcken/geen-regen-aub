@@ -4,13 +4,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -121,10 +121,11 @@ fun RainGraph(
                 if (showLegendMark) LegendMark(onClick = { legend.value = !legend.value }, modifier = Modifier.align(Alignment.CenterEnd))
             }
             Spacer(Modifier.height(4.dp))
-            Row {
+            // The band labels sit inside the graph, just above their lines, so the graph has the full width.
+            Box(Modifier.fillMaxWidth()) {
                 Canvas(
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .height(graphHeight)
                         .semantics { contentDescription = summary }
                         .pointerInput(forecast) {
@@ -224,14 +225,7 @@ fun RainGraph(
                     }
                     drawLine(baseline, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
                 }
-                Column(
-                    modifier = Modifier
-                        .height(graphHeight)
-                        .padding(start = 6.dp),
-                ) {
-                    // Band labels, roughly aligned with the dashed lines.
-                    BandLabels(scaleTop, emptyText, graphHeight.value)
-                }
+                BandLabels(scaleTop, emptyText, graphHeight)
             }
             Spacer(Modifier.height(6.dp))
             TimeAxis(forecast, zone)
@@ -241,28 +235,34 @@ fun RainGraph(
     }
 }
 
+/** "zwaar" and "matig" just above their dashed lines and "licht" just above the baseline, at the right. */
 @Composable
-private fun ColumnScope.BandLabels(scaleTop: Double, color: Color, heightDp: Float) {
-    var used = 0f
-    for (band in Intensity.entries.drop(1).reversed()) {
+private fun BoxScope.BandLabels(scaleTop: Double, color: Color, graphHeight: Dp) {
+    for (band in Intensity.entries.drop(1)) {
         val frac = 1f - (ln(1 + band.minMmPerHour) / ln(1 + scaleTop)).toFloat()
-        val target = (heightDp * frac - 8f).coerceAtLeast(used)
-        Spacer(Modifier.height((target - used).dp))
         Text(
             text = if (band == Intensity.HEAVY) "zwaar" else "matig",
             style = MaterialTheme.typography.labelSmall,
             color = color,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(y = (graphHeight * frac - BAND_LABEL_HEIGHT).coerceAtLeast(0.dp)),
         )
-        used = target + 16f
     }
-    Spacer(Modifier.weight(1f))
-    Text("licht", style = MaterialTheme.typography.labelSmall, color = color)
+    Text(
+        "licht",
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .offset(y = graphHeight - BAND_LABEL_HEIGHT),
+    )
 }
 
 @Composable
 private fun TimeAxis(forecast: RainForecast, zone: ZoneId) {
     val steps = forecast.intensities.size
-    Row(Modifier.fillMaxWidth().padding(end = 40.dp)) {
+    Row(Modifier.fillMaxWidth()) {
         val marks = listOf(0, steps / 4, steps / 2, steps * 3 / 4, steps - 1)
         marks.forEachIndexed { n, index ->
             Text(
@@ -281,6 +281,9 @@ private fun TimeAxis(forecast: RainForecast, zone: ZoneId) {
 }
 
 private const val SCALE_MIN_TOP = 20.0
+
+/** labelSmall's line height: a band label ends right at its line. */
+private val BAND_LABEL_HEIGHT = 16.dp
 
 /** The radar map's colour classes for what falls (see [PrecipPalette]). */
 fun paletteOf(type: PrecipType): List<Color> = when (type) {

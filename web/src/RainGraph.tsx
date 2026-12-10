@@ -95,8 +95,9 @@ export function RainGraph(props: Props) {
   const marks = [0, Math.floor(n / 4), Math.floor(n / 2), Math.floor((n * 3) / 4), n - 1];
   const bandY = (band: number) => yOf(band);
   // Band names beside the dashed lines, kept apart as the app's BandLabels does.
-  const heavyLabel = Math.max(0, bandY(HEAVY) - 8);
-  const moderateLabel = Math.max(heavyLabel + 16, bandY(MODERATE) - 8);
+  // Inside the graph, just above their dashed lines (BandLabels in the app).
+  const heavyLabel = Math.max(0, bandY(HEAVY) - 16);
+  const moderateLabel = Math.max(0, bandY(MODERATE) - 16);
 
   return (
     <figure class={legendOpen ? 'graph legend-shown' : 'graph'}>

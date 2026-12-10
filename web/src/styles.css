@@ -117,7 +117,7 @@ input { font: inherit; color: inherit; }
 .graph-head h2 { flex: 1; font-size: 14px; font-weight: 500; }
 .graph { margin: 0; }
 .graph-readout { position: relative; text-align: center; font-size: 14px; font-weight: 500; color: var(--primary); min-height: 20px; white-space: pre; }
-.graph-row { display: flex; margin-top: 4px; }
+.graph-row { position: relative; display: flex; margin-top: 4px; }
 .graph-draw { flex: 1; min-width: 0; }
 .graph-draw svg { display: block; overflow: visible; touch-action: pan-y; user-select: none; }
 .graph .guide { stroke: var(--outline-variant); stroke-width: 1; stroke-dasharray: 6 6; }
@@ -125,9 +125,10 @@ input { font: inherit; color: inherit; }
 .graph .marker line { stroke: var(--primary); stroke-opacity: 0.5; stroke-width: 1.5; }
 .graph .marker circle { fill: var(--primary); }
 .graph .marker circle.hole { fill: var(--card); }
-.bands { position: relative; width: 40px; margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--muted); }
-.bands span { position: absolute; left: 0; line-height: 16px; }
-.graph-axis { display: flex; margin-top: 6px; padding-right: 46px; font-size: 11px; font-weight: 500; color: var(--muted); }
+/* The band labels sit inside the graph, just above their lines at the right, so the graph has the full width. */
+.bands { position: absolute; top: 0; right: 0; pointer-events: none; font-size: 11px; font-weight: 500; color: var(--muted); }
+.bands span { position: absolute; right: 0; line-height: 16px; white-space: nowrap; }
+.graph-axis { display: flex; margin-top: 6px; font-size: 11px; font-weight: 500; color: var(--muted); }
 .graph-axis span { flex: 1; text-align: center; }
 .graph-axis span.start { text-align: left; }
 .graph-axis span.end { text-align: right; }
@@ -198,18 +199,18 @@ input { font: inherit; color: inherit; }
 }
 .layer-switch button.on { background: var(--primary); color: var(--on-primary); }
 .map-sheet {
-  position: absolute; left: 12px; right: 12px; bottom: 12px; max-width: 600px; margin: 0 auto; padding: 12px 16px;
+  position: absolute; left: 8px; right: 8px; bottom: 12px; max-width: 600px; margin: 0 auto; padding: 12px;
   border-radius: 24px; background: color-mix(in srgb, var(--card-high) 95%, transparent);
 }
 .map-message { margin: 4px 0; font-size: 16px; }
 /* The wind map's timeline card (WindTimelineCard in the app). */
-.wt-head { position: relative; display: flex; align-items: center; gap: 14px; }
+.wt-head { position: relative; display: flex; align-items: center; gap: 12px; }
 .wt-head .legend { position: absolute; top: 0; right: 0; }
 .wt-numbers { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; color: var(--text); }
 .wt-numbers .dim { color: var(--muted); }
-.wt-speed { font-size: 28px; line-height: 34px; font-weight: 600; }
+.wt-speed { flex: 1; font-size: 22px; line-height: 28px; font-weight: 500; color: var(--text); }
 .wt-speed span { font-size: 14px; font-weight: 400; color: var(--muted); }
-.wt-compass { flex: none; width: 68px; height: 68px; }
+.wt-compass { flex: none; width: 52px; height: 52px; }
 .wt-compass .face { fill: color-mix(in srgb, var(--text) 5%, transparent); stroke: var(--outline-variant); stroke-width: 1; }
 .wt-compass .tick { stroke: var(--outline-variant); stroke-width: 1.2; }
 .wt-compass text { font-size: 9px; fill: var(--muted); text-anchor: middle; }
@@ -217,7 +218,8 @@ input { font: inherit; color: inherit; }
 .wt-compass .needle { transition: transform 350ms ease-out; }
 .wt-compass .needle line { stroke: var(--primary); stroke-width: 2.5; stroke-linecap: round; }
 .wt-compass .needle path, .wt-compass .hub { fill: var(--primary); }
-.wt-body { position: relative; margin-top: 10px; }
+.wt-readout { margin-top: 8px; }
+.wt-body { position: relative; margin-top: 4px; }
 .wt-body.legend-shown > .wt-graph { visibility: hidden; }
 .wt-legend { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; cursor: pointer; }
 .wt-line { fill: none; stroke: url(#wind-colours); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
