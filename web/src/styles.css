@@ -203,7 +203,13 @@ input { font: inherit; color: inherit; }
 }
 .map-message { margin: 4px 0; font-size: 16px; }
 /* The wind map's timeline card (WindTimelineCard in the app). */
-.wt-compass { flex: none; align-self: center; width: 64px; height: 64px; margin-right: 10px; }
+.wt-head { position: relative; display: flex; align-items: center; gap: 14px; }
+.wt-head .legend { position: absolute; top: 0; right: 0; }
+.wt-numbers { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; color: var(--text); }
+.wt-numbers .dim { color: var(--muted); }
+.wt-speed { font-size: 28px; line-height: 34px; font-weight: 600; }
+.wt-speed span { font-size: 14px; font-weight: 400; color: var(--muted); }
+.wt-compass { flex: none; width: 68px; height: 68px; }
 .wt-compass .face { fill: color-mix(in srgb, var(--text) 5%, transparent); stroke: var(--outline-variant); stroke-width: 1; }
 .wt-compass .tick { stroke: var(--outline-variant); stroke-width: 1.2; }
 .wt-compass text { font-size: 9px; fill: var(--muted); text-anchor: middle; }
@@ -211,13 +217,14 @@ input { font: inherit; color: inherit; }
 .wt-compass .needle { transition: transform 350ms ease-out; }
 .wt-compass .needle line { stroke: var(--primary); stroke-width: 2.5; stroke-linecap: round; }
 .wt-compass .needle path, .wt-compass .hub { fill: var(--primary); }
-.wt-legend { justify-content: center; }
+.wt-body { position: relative; margin-top: 10px; }
+.wt-body.legend-shown > .wt-graph { visibility: hidden; }
+.wt-legend { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; cursor: pointer; }
 .wt-line { fill: none; stroke: url(#wind-colours); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .wt-gusts { fill: none; stroke: url(#wind-colours); stroke-width: 1.4; stroke-dasharray: 3 5; stroke-linecap: round; }
-/* Under the graph only: past the compass on the left, the Beaufort labels on the right. */
-.wt-arrows { position: relative; height: 12px; margin: 6px 46px 0 74px; }
+.wt-arrows { position: relative; height: 12px; margin-top: 6px; }
 .wt-arrows svg { position: absolute; top: 0; width: 12px; height: 12px; fill: var(--muted); }
-.wt-times { position: relative; height: 16px; margin: 4px 46px 0 74px; font-size: 11px; font-weight: 500; color: var(--muted); }
+.wt-times { position: relative; height: 16px; margin-top: 4px; font-size: 11px; font-weight: 500; color: var(--muted); }
 .wt-times span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .wt-times span.start { transform: none; }
 .wind-bar { height: 8px; border-radius: 4px; }
@@ -331,6 +338,5 @@ input { font: inherit; color: inherit; }
 .login button { padding: 12px; border: 0; border-radius: 20px; background: var(--primary); color: var(--on-primary); font-weight: 500; }
 .login button:disabled { opacity: 0.5; cursor: default; }
 .login .error { color: #ffb4ab; background: none; padding: 0; }
-.wt-card .graph-readout { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 20px; }
 /* The map's credits sit under the layer switch, folded to an "i". */
 .full-map .maplibregl-ctrl-top-right { top: 44px; right: 2px; }
