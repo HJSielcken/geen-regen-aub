@@ -172,7 +172,12 @@ function DaysCard({ weather, now }: { weather: Weather; now: number }) {
                 <TemperatureBar min={d.temperature_2m_min[i]} max={d.temperature_2m_max[i]} low={low} high={high} />
                 <span class="day-max">{temperature(d.temperature_2m_max[i])}</span>
               </button>
-              {expanded && <DayDetail weather={weather} index={i} />}
+              {/* Slides open and shut as the app's AnimatedVisibility: height and fade together. */}
+              <div class={`day-more ${expanded ? 'open' : ''}`} inert={!expanded} aria-hidden={!expanded}>
+                <div class="day-more-inner">
+                  <DayDetail weather={weather} index={i} />
+                </div>
+              </div>
             </li>
           );
         })}
