@@ -89,6 +89,7 @@ internal fun WindTimelineCard(
                         speed.roundToInt().toString(),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         " km/u",
@@ -102,6 +103,7 @@ internal fun WindTimelineCard(
                     "${hourLabel(hour.time)} · uit het ${Wind.direction(hour.directionDegrees)} ($degrees°) · " +
                         "${Wind.beaufort(hour.speedKmh)} Bft",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 hour.gustKmh?.let { gust ->
                     Text(

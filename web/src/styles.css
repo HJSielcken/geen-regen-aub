@@ -205,7 +205,7 @@ input { font: inherit; color: inherit; }
 /* The wind map's timeline card (WindTimelineCard in the app). */
 .wt-head { position: relative; display: flex; align-items: center; gap: 14px; }
 .wt-head .legend { position: absolute; top: 0; right: 0; }
-.wt-numbers { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; }
+.wt-numbers { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; color: var(--text); }
 .wt-numbers .dim { color: var(--muted); }
 .wt-speed { font-size: 28px; line-height: 34px; font-weight: 600; }
 .wt-speed span { font-size: 14px; font-weight: 400; color: var(--muted); }
