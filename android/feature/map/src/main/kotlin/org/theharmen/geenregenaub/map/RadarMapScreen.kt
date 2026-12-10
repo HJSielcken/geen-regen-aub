@@ -179,7 +179,7 @@ fun RadarMapScreen(
             Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(12.dp),
+                .padding(horizontal = 8.dp, vertical = 12.dp),
         ) {
             SnackbarHost(snackbar)
             if (point != null) {
@@ -532,7 +532,7 @@ private fun WindControls(
         shape = RoundedCornerShape(24.dp),
         colors = mapCardColors(),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             val wind = state.wind
             when {
                 wind == null && state.windFailed -> {
@@ -618,7 +618,7 @@ private fun Controls(
         shape = RoundedCornerShape(24.dp),
         colors = mapCardColors(),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             val frames = state.frames
             when {
                 state.unavailable -> Message(stringResource(R.string.map_unavailable))

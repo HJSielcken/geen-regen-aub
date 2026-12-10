@@ -125,9 +125,9 @@ input { font: inherit; color: inherit; }
 .graph .marker line { stroke: var(--primary); stroke-opacity: 0.5; stroke-width: 1.5; }
 .graph .marker circle { fill: var(--primary); }
 .graph .marker circle.hole { fill: var(--card); }
-.bands { position: relative; width: 40px; margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--muted); }
+.bands { position: relative; width: 32px; margin-left: 4px; font-size: 11px; font-weight: 500; color: var(--muted); }
 .bands span { position: absolute; left: 0; line-height: 16px; }
-.graph-axis { display: flex; margin-top: 6px; padding-right: 46px; font-size: 11px; font-weight: 500; color: var(--muted); }
+.graph-axis { display: flex; margin-top: 6px; padding-right: 36px; font-size: 11px; font-weight: 500; color: var(--muted); }
 .graph-axis span { flex: 1; text-align: center; }
 .graph-axis span.start { text-align: left; }
 .graph-axis span.end { text-align: right; }
@@ -198,7 +198,7 @@ input { font: inherit; color: inherit; }
 }
 .layer-switch button.on { background: var(--primary); color: var(--on-primary); }
 .map-sheet {
-  position: absolute; left: 12px; right: 12px; bottom: 12px; max-width: 600px; margin: 0 auto; padding: 12px 16px;
+  position: absolute; left: 8px; right: 8px; bottom: 12px; max-width: 600px; margin: 0 auto; padding: 12px;
   border-radius: 24px; background: color-mix(in srgb, var(--card-high) 95%, transparent);
 }
 .map-message { margin: 4px 0; font-size: 16px; }
