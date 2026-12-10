@@ -193,15 +193,27 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
       {weatherFailed && !sky && (
         <section class="card error">Het weerbericht kan nu niet worden opgehaald. Het wordt zo opnieuw geprobeerd.</section>
       )}
-      {(sky || weatherFailed) && <WeatherFooter weather={sky} air={air} />}
-      <p class="sources">{forecast?.attribution ?? 'Radardata: KNMI, CC BY 4.0'}</p>
+      {sky && <WeatherFooter weather={sky} />}
 
       {mapOpen && <RadarFullMap lat={place.lat} lon={place.lon} graph={graph} onClose={() => setMapOpen(false)} />}
     </div>
   );
 }
 
-/** The app's settings button; the web page's only setting is signing out. */
+/**
+ * Where the data, maps and icons come from, as the app's settings list them (SettingsScreen.kt). Their
+ * licences ask for credit, so it is all here, in one place, rather than under each card; the full map
+ * keeps MapLibre's own (i) as well.
+ */
+const SOURCES = [
+  'Radardata: KNMI, CC BY 4.0',
+  'Weer- en winddata: Open-Meteo.com, CC BY 4.0',
+  'Luchtkwaliteit: Copernicus CAMS via Open-Meteo.com',
+  'Kaart: OpenFreeMap © OpenMapTiles, data © OpenStreetMap',
+  'Reservekaart en plaatsen: Kadaster / PDOK',
+];
+
+/** The app's settings button: the sources, and signing out. */
 function SettingsMenu({ onSignOut }: { onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -218,6 +230,15 @@ function SettingsMenu({ onSignOut }: { onSignOut: () => void }) {
       </button>
       {open && (
         <div class="menu-card" role="menu">
+          <section class="menu-sources" aria-label="Over en bronnen">
+            <h2>Over en bronnen</h2>
+            {SOURCES.map((line) => (
+              <p>{line}</p>
+            ))}
+            <a href="/meteocons-license.txt" target="_blank" rel="noopener">
+              Iconen: Meteocons door Bas Milius (MIT-licentie)
+            </a>
+          </section>
           <button role="menuitem" onClick={onSignOut}>
             Uitloggen
           </button>

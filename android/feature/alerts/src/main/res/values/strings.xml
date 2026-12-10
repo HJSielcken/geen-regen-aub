@@ -41,4 +41,8 @@
     <string name="settings_widget_background_detail">Thema volgt de weergave hierboven. Automatisch kiest een tekstkleur die goed leesbaar is op de achtergrond.</string>
     <string name="settings_widget_intensity_lines">Lijnen in de regengrafiek</string>
     <string name="settings_widget_intensity_lines_detail">Toon in de regenwidget waar licht, matig en zwaar beginnen</string>
+    <string name="settings_section_sources">Over en bronnen</string>
+    <string name="settings_sources_icons">Iconen: Meteocons door Bas Milius (MIT-licentie)</string>
+    <string name="settings_licence_title">Meteocons</string>
+    <string name="settings_close">Sluiten</string>
 </resources>

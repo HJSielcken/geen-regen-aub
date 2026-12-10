@@ -26,7 +26,7 @@ import org.theharmen.geenregenaub.domain.WeatherCondition.UNKNOWN
 
 /**
  * Meteocons (fill style) by Bas Milius, MIT licence, https://github.com/basmilius/weather-icons.
- * Converted to vector drawables; the licence text is in res/raw/meteocons_license.txt.
+ * Converted to vector drawables; the licence text is in feature/alerts res/raw/meteocons_license.txt, shown under Over en bronnen in the settings.
  */
 @DrawableRes
 fun WeatherCondition.icon(isDay: Boolean = true): Int = when (this) {

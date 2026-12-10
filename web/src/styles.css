@@ -90,6 +90,15 @@ input { font: inherit; color: inherit; }
 }
 .menu-card button { display: block; width: 100%; padding: 12px 16px; border: 0; background: none; text-align: left; font-size: 14px; }
 .menu-card button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+/* Over en bronnen, as the app's settings card: the credits the licences ask for, in one place. */
+.menu-sources {
+  width: min(300px, calc(100vw - 32px)); padding: 8px 16px 12px; margin-bottom: 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted);
+}
+.menu-sources h2 { margin: 0 0 2px; font-size: 14px; font-weight: 500; color: var(--primary); }
+.menu-sources p { margin: 0; }
+.menu-sources a { color: var(--primary); text-decoration: none; }
 
 /* The verdict: "Regen over 45 min" big, the detail under it. */
 .verdict { padding: 24px 0 8px; }
@@ -177,7 +186,6 @@ input { font: inherit; color: inherit; }
   position: absolute; left: 12px; right: 12px; bottom: 12px; max-width: 600px; margin: 0 auto; padding: 12px 16px;
   border-radius: 24px; background: color-mix(in srgb, var(--card-high) 95%, transparent);
 }
-.map-sheet .attribution { font-size: 11px; font-weight: 500; color: var(--muted); margin: 6px 0 0; }
 .map-message { margin: 4px 0; font-size: 16px; }
 .wind-hour { font-size: 16px; font-weight: 600; }
 .slider { width: 100%; accent-color: var(--primary); margin: 12px 0; }
@@ -280,10 +288,8 @@ input { font: inherit; color: inherit; }
 .wind-name { font-size: 14px; font-weight: 500; }
 .wind .muted { font-size: 14px; }
 
-/* The sources at the bottom. */
+/* When the weather was fetched, at the bottom. */
 .sources { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; font-size: 12px; color: var(--muted); }
-.sources a { color: var(--primary); text-decoration: none; }
-p.sources { margin: 0; }
 
 /* Sign in. */
 .login, .loading { min-height: 100vh; display: grid; place-items: center; padding: 16px; }

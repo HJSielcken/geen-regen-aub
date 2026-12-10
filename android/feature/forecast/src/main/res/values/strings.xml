@@ -18,9 +18,6 @@
     <string name="weather_updated">Bijgewerkt %1$s</string>
     <string name="weather_error_network">Het weerbericht kan nu niet worden opgehaald. Trek omlaag om het opnieuw te proberen.</string>
     <string name="weather_retry">Opnieuw</string>
-    <string name="weather_icons_credit">Iconen: Meteocons door Bas Milius (MIT-licentie)</string>
-    <string name="weather_licence_title">Meteocons</string>
-    <string name="weather_close">Sluiten</string>
     <string name="weather_expand_day">Details voor %1$s</string>
     <string name="weather_air_title">Luchtkwaliteit</string>
     <string name="weather_sun_title">Zon</string>

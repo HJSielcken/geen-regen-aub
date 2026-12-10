@@ -458,16 +458,12 @@ function WindCard({ weather }: { weather: Weather }) {
   );
 }
 
-/** When the weather was fetched, the sources and the icons' credit, as the app's footer. */
-export function WeatherFooter({ weather, air }: { weather: Weather | null; air: AirQuality | null }) {
+/** When the weather was fetched, as the app's footer. The sources are in the settings menu. */
+export function WeatherFooter({ weather }: { weather: Weather | null }) {
+  if (!weather) return null;
   return (
     <footer class="sources">
-      {weather && <span>Bijgewerkt {clock(weather.fetchedAt)}</span>}
-      <span>Weerdata: Open-Meteo.com, CC BY 4.0</span>
-      {air && <span>Luchtkwaliteit: Copernicus CAMS via Open-Meteo.com</span>}
-      <a href="/meteocons-license.txt" target="_blank" rel="noopener">
-        Iconen: Meteocons door Bas Milius (MIT-licentie)
-      </a>
+      <span>Bijgewerkt {clock(weather.fetchedAt)}</span>
     </footer>
   );
 }
