@@ -22,3 +22,11 @@ fun beaufort(kmh: Double): Int = Wind.beaufort(kmh)
 /** "12°", "-3°". */
 @JsExport
 fun temperature(celsius: Double): String = formatTemperature(celsius)
+
+/** The wind map's colour for [speedMs] m/s as 0xRRGGBB, the app's scale (WindScale). */
+@JsExport
+fun windColor(speedMs: Double): Int = org.theharmen.geenregenaub.domain.WindScale.rgb(speedMs.toFloat())
+
+/** Fastest speed on the wind colour scale, in m/s. */
+@JsExport
+fun windScaleMax(): Double = org.theharmen.geenregenaub.domain.WindScale.maxSpeed.toDouble()
