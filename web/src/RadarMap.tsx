@@ -2,7 +2,7 @@ import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 // MapLibre's worker as a bundled module chunk: Vite can't follow MapLibre's own worker URL.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { windScaleMax } from 'bridge';
+import { mapBounds, windScaleMax } from 'bridge';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { type PrecipType, type RadarResponse, type WindResponse, radar, wind } from './api';
 import { clock, weekday } from './format';
@@ -74,6 +74,8 @@ function useMap(container: { current: HTMLDivElement | null }, lat: number, lon:
       center: [lon, lat],
       zoom,
       interactive,
+      // The full map stays within the wind data's frame (MapArea): no zooming out past it, no panning off it.
+      ...(interactive ? { maxBounds: mapBounds() as unknown as [number, number, number, number], renderWorldCopies: false } : {}),
       attributionControl: interactive ? { compact: true } : false,
     });
     m.on('load', () => setLoaded(true));

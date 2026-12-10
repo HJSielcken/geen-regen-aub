@@ -30,3 +30,12 @@ fun windColor(speedMs: Double): Int = org.theharmen.geenregenaub.domain.WindScal
 /** Fastest speed on the wind colour scale, in m/s. */
 @JsExport
 fun windScaleMax(): Double = org.theharmen.geenregenaub.domain.WindScale.maxSpeed.toDouble()
+
+/** The area the maps may show, as MapLibre's maxBounds: [west, south, east, north] (MapArea). */
+@JsExport
+fun mapBounds(): Array<Double> = arrayOf(
+    org.theharmen.geenregenaub.domain.MapArea.WEST,
+    org.theharmen.geenregenaub.domain.MapArea.SOUTH,
+    org.theharmen.geenregenaub.domain.MapArea.EAST,
+    org.theharmen.geenregenaub.domain.MapArea.NORTH,
+)
