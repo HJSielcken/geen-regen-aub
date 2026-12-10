@@ -13,7 +13,7 @@ ANDROID = pathlib.Path(__file__).resolve().parents[2] / 'android/feature'
 SOURCES = {
     'forecast': ('wx_', 'ic_fact_'),
     'home': ('ic_expand', 'ic_map', 'ic_my_location', 'ic_place', 'ic_settings', 'ic_star.'),
-    'map': ('ic_back', 'ic_close'),
+    'map': ('ic_back', 'ic_close', 'ic_layer_'),
 }
 OUT = pathlib.Path(__file__).resolve().parents[1] / 'src/icons'
 
