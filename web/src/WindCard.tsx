@@ -35,10 +35,18 @@ function useWidth() {
   return [ref, width] as const;
 }
 
+/** The line above the graph, as the rain graph's readout: "vr 09:00 · W 14 km/u · 3 Bft · stoten 34". */
+export function windReadout(hour: WindHour): string {
+  const gust = hour.gustKmh !== null ? ` · stoten ${Math.round(hour.gustKmh)}` : '';
+  return `${hourLabel(hour.time)} · ${windDirection(hour.directionDegrees)} ${Math.round(hour.speedKmh)} km/u · ${beaufort(hour.speedKmh)} Bft${gust}`;
+}
+
 /**
- * The wind map's card, as the app's WindTimelineCard: a compass and the numbers for the hour on show,
- * and the wind at the place for the next day as a graph. Press or slide along the graph to move the
- * map to that hour; let go and it returns to now after a moment. The "i" swaps in the colour legend.
+ * The wind map's card, as the app's WindTimelineCard and laid out as the rain graph: the readout
+ * for the hour on show above, then a compass beside the wind at the place for the next day, with
+ * the Beaufort guides labelled on the right and the times below. Press or slide along the graph to
+ * move the map to that hour; let go and it returns to now after a moment. The "i" swaps in the
+ * colour legend.
  */
 export function WindCard(props: { hours: WindHour[]; selected: number; onSelect: (i: number | null) => void }) {
   const { hours, onSelect } = props;
@@ -46,31 +54,19 @@ export function WindCard(props: { hours: WindHour[]; selected: number; onSelect:
   if (hours.length === 0) return null;
   const sel = Math.max(0, Math.min(props.selected, hours.length - 1));
   const hour = hours[sel];
-  const degrees = Math.round(hour.directionDegrees) % 360;
   return (
-    <div class="wt-card">
-      <div class="wt-head">
-        <Compass direction={hour.directionDegrees} />
-        <div class="wt-numbers" aria-live="polite">
-          <div class="wt-speed">
-            {Math.round(hour.speedKmh)} <span>km/u</span>
-          </div>
-          <div>
-            {hourLabel(hour.time)} · uit het {windDirection(hour.directionDegrees)} ({degrees}°) · {beaufort(hour.speedKmh)} Bft
-          </div>
-          {hour.gustKmh !== null && <div class="dim">windstoten {Math.round(hour.gustKmh)} km/u</div>}
-        </div>
+    <figure class={legendOpen ? 'graph wt-card legend-shown' : 'graph wt-card'}>
+      <div class="graph-readout" aria-live="polite">
+        {windReadout(hour)}
         <LegendMark onClick={() => setLegendOpen(!legendOpen)} />
       </div>
-      <div class={legendOpen ? 'wt-body legend-shown' : 'wt-body'}>
-        <WindGraph hours={hours} selected={sel} onSelect={onSelect} />
-        {legendOpen && (
-          <div class="wt-legend" onClick={() => setLegendOpen(false)}>
-            <WindLegend />
-          </div>
-        )}
-      </div>
-    </div>
+      <WindGraph hours={hours} selected={sel} onSelect={onSelect} />
+      {legendOpen && (
+        <div class="legend-overlay wt-legend" onClick={() => setLegendOpen(false)}>
+          <WindLegend />
+        </div>
+      )}
+    </figure>
   );
 }
 
@@ -120,7 +116,7 @@ export function WindLegend() {
 
 const H = 96;
 
-/** Speed (line and area), gusts (dotted), Beaufort guides, direction arrows every 3 hours and times. */
+/** The compass, then speed (line and area), gusts (dotted), Beaufort guides, direction arrows every 3 hours and times. */
 function WindGraph({ hours, selected, onSelect }: { hours: WindHour[]; selected: number; onSelect: (i: number | null) => void }) {
   const [box, width] = useWidth();
   const dragging = useRef(false);
@@ -153,8 +149,9 @@ function WindGraph({ hours, selected, onSelect }: { hours: WindHour[]; selected:
     .filter((l): l is { i: number; text: string } => l !== null);
 
   return (
-    <figure class="graph wt-graph">
+    <>
       <div class="graph-row">
+        <Compass direction={hours[selected].directionDegrees} />
         <div class="graph-draw" ref={box} style={{ height: `${H}px` }}>
           <svg
             width={W}
@@ -195,6 +192,7 @@ function WindGraph({ hours, selected, onSelect }: { hours: WindHour[]; selected:
             <path d={area} fill="url(#wind-colours)" opacity="0.8" />
             {gusts && <path class="wt-gusts" d={gusts} />}
             <path class="wt-line" d={line} />
+            <line class="baseline" x1="0" x2={W} y1={H} y2={H} />
             <g class="marker">
               <line x1={xs[selected]} x2={xs[selected]} y1="0" y2={H} />
               <circle cx={xs[selected]} cy={ys[selected]} r="5" />
@@ -208,7 +206,7 @@ function WindGraph({ hours, selected, onSelect }: { hours: WindHour[]; selected:
           ))}
         </div>
       </div>
-      <div class="wt-arrows" style={{ marginRight: '46px' }} aria-hidden="true">
+      <div class="wt-arrows" aria-hidden="true">
         {hours.map((h, i) =>
           i % 3 === 0 ? (
             <svg viewBox="-6 -6 12 12" style={{ left: `${(i / Math.max(1, n - 1)) * 100}%`, transform: `translateX(-50%) rotate(${h.directionDegrees + 180}deg)` }}>
@@ -217,13 +215,13 @@ function WindGraph({ hours, selected, onSelect }: { hours: WindHour[]; selected:
           ) : null,
         )}
       </div>
-      <div class="wt-times" style={{ marginRight: '46px' }}>
+      <div class="wt-times">
         {labels.map((l) => (
           <span style={{ left: `${(l.i / Math.max(1, n - 1)) * 100}%` }} class={l.i === 0 ? 'start' : ''}>
             {l.text}
           </span>
         ))}
       </div>
-    </figure>
+    </>
   );
 }
