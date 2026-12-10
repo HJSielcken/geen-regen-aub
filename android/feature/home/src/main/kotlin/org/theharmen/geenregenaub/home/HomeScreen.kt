@@ -46,7 +46,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
@@ -441,12 +440,10 @@ private fun ForecastSection(cached: CachedForecast, now: Instant, zone: ZoneId) 
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                GraphTitle(
                     text = stringResource(R.string.home_graph_title),
                     style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { heading() },
+                    modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = updatedText(cached, now, zone),
@@ -461,8 +458,6 @@ private fun ForecastSection(cached: CachedForecast, now: Instant, zone: ZoneId) 
                 summary = graphSummary(remaining, headline, detail),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(12.dp))
-            Legend(remaining.typesFalling() - PrecipType.RAIN)
         }
     }
 }
@@ -514,45 +509,6 @@ private fun graphSummary(forecast: RainForecast, headline: String, detail: Strin
         val others = forecast.typesFalling() - PrecipType.RAIN
         val kinds = if (others.isEmpty()) "" else " Met ${others.joinToString(" en ") { it.dutch }}."
         "$headline. $detail. Hoogste intensiteit ${mmPerHour(max)}.$kinds"
-    }
-}
-
-/**
- * Colour scale from drizzle to downpour, matching the graph's shading, plus a swatch for each of
- * sleet, snow and hail that the forecast holds.
- */
-@Composable
-private fun Legend(others: Set<PrecipType>) {
-    val label = MaterialTheme.colorScheme.onSurfaceVariant
-    if (others.isNotEmpty()) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(bottom = 8.dp),
-        ) {
-            for (type in listOf(PrecipType.RAIN) + others) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.foundation.Canvas(Modifier.size(10.dp)) { drawCircle(shades(type).second) }
-                    Text(type.dutch, style = MaterialTheme.typography.labelMedium, color = label)
-                }
-            }
-        }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("licht", style = MaterialTheme.typography.labelMedium, color = label)
-        androidx.compose.foundation.Canvas(
-            Modifier
-                .weight(1f)
-                .height(8.dp),
-        ) {
-            drawRoundRect(
-                brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                    listOf(GeenRegenColors.RainLight, GeenRegenColors.RainModerate, GeenRegenColors.RainHeavy),
-                ),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2, size.height / 2),
-            )
-        }
-        Text("zwaar", style = MaterialTheme.typography.labelMedium, color = label)
     }
 }
 

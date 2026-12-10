@@ -111,3 +111,21 @@ input { font: inherit; color: inherit; }
   .map { height: 50vh; }
   .map-time { min-width: 0; font-size: 0.8rem; }
 }
+
+/* Colour legend: a tiny raised "i" at the end of the graph's readout, as in the app. */
+.graph-readout { position: relative; padding-right: 20px; }
+.legend { position: absolute; right: 0; top: 0; }
+.legend-mark {
+  width: 20px; height: 20px; padding: 4px; margin: -4px -4px 0 0; border: 0; background: none;
+  color: var(--muted); cursor: pointer; display: block;
+}
+.legend-mark svg { width: 12px; height: 12px; display: block; }
+.legend-card {
+  position: absolute; right: 0; top: 22px; z-index: 10; width: 240px; padding: 12px 14px;
+  background: var(--card); color: var(--text); border-radius: 14px; box-shadow: 0 4px 16px #0003;
+  display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem;
+}
+.legend-row { display: flex; align-items: center; }
+.legend-row span { width: 92px; }
+.legend-row i { flex: 1; height: 7px; border-radius: 4px; }
+.legend-scale { display: flex; justify-content: space-between; padding-left: 92px; font-size: 0.75rem; color: var(--muted); }

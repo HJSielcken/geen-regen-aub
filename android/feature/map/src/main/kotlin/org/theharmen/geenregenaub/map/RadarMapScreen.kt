@@ -621,6 +621,7 @@ private fun SyncedGraph(forecast: RainForecast, frameTime: Instant, onSelectTime
         zone = ZoneId.systemDefault(),
         summary = stringResource(R.string.map_graph_description),
         graphHeight = 96.dp,
+        showLegendMark = true,
         selectedIndex = index,
         onSelect = { i -> onSelectTime(i?.let { upcoming.timeOf(it).toJavaInstant() }) },
         modifier = Modifier.fillMaxWidth(),

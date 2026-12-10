@@ -3,6 +3,7 @@ package org.theharmen.geenregenaub.home
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -68,6 +70,8 @@ fun RainGraph(
     graphHeight: Dp = 180.dp,
     selectedIndex: Int? = null,
     onSelect: ((Int?) -> Unit)? = null,
+    /** Show a tiny "i" at the top right that opens the colour legend (for graphs without a heading). */
+    showLegendMark: Boolean = false,
 ) {
     var ownSelection by remember(forecast) { mutableStateOf<Int?>(null) }
     val report by rememberUpdatedState(onSelect)
@@ -87,25 +91,28 @@ fun RainGraph(
 
     Column(modifier) {
         val sel = selected
-        Text(
-            text = if (sel != null && sel in values.indices) {
-                "${clock.format(forecast.timeOf(sel).atZone(zone))} · ${
-                    if (values[sel] < Intensity.LIGHT.minMmPerHour) {
-                        "droog"
-                    } else {
-                        forecast.typeAt(sel).let { type ->
-                            if (type == PrecipType.RAIN) mmPerHour(values[sel]) else "${type.dutch} · ${mmPerHour(values[sel])}"
+        Box {
+            Text(
+                text = if (sel != null && sel in values.indices) {
+                    "${clock.format(forecast.timeOf(sel).atZone(zone))} · ${
+                        if (values[sel] < Intensity.LIGHT.minMmPerHour) {
+                            "droog"
+                        } else {
+                            forecast.typeAt(sel).let { type ->
+                                if (type == PrecipType.RAIN) mmPerHour(values[sel]) else "${type.dutch} · ${mmPerHour(values[sel])}"
+                            }
                         }
-                    }
-                }"
-            } else {
-                " "
-            },
-            style = MaterialTheme.typography.labelLarge,
-            color = selectedColor,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-        )
+                    }"
+                } else {
+                    " "
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = selectedColor,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+            if (showLegendMark) LegendMark(Modifier.align(Alignment.CenterEnd))
+        }
         Spacer(Modifier.height(4.dp))
         Row {
             Canvas(

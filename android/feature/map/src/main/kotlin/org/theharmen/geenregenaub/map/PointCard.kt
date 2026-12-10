@@ -170,6 +170,7 @@ private fun Rain(point: MapPoint, now: Instant, zone: ZoneId) {
                 zone = zone,
                 summary = stringResource(R.string.map_point_graph),
                 graphHeight = 72.dp,
+                showLegendMark = true,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
