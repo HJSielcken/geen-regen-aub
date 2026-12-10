@@ -1,4 +1,4 @@
-# The relay image is built from the repository root (see relay/Dockerfile): leave out what it doesn't use.
+# The relay + web image (Dockerfile) is built from the repository root: leave out what it doesn't use.
 **/.git
 **/.gradle
 **/build
