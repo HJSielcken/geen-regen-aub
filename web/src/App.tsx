@@ -1,22 +1,26 @@
 import { rainSummary } from 'bridge';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
+  type AirQuality,
   OutsideNl,
   type Place,
   type RainResponse,
   SignedOut,
   type Weather,
+  airQuality,
   rain,
   signOut,
   signedIn,
   weather,
 } from './api';
 import { clock } from './format';
+import { Glyph } from './icons';
+import { LegendMark } from './Legend';
 import { Login } from './Login';
 import { PlacePicker } from './PlacePicker';
-import { RadarMap } from './RadarMap';
+import { RadarFullMap, RadarPreview } from './RadarMap';
 import { RainGraph } from './RainGraph';
-import { WeatherView } from './WeatherView';
+import { WeatherFooter, WeatherView } from './WeatherView';
 
 const PLACE_KEY = 'geenregen.place';
 const UTRECHT: Place = { name: 'Utrecht', lat: 52.09, lon: 5.12 };
@@ -49,12 +53,17 @@ export function App() {
   return <Home onSignedOut={() => setSession('signed-out')} />;
 }
 
+/** The app's home screen, top to bottom: header, verdict, the 2-hour graph, the radar, the weather. */
 function Home({ onSignedOut }: { onSignedOut: () => void }) {
   const [place, setPlace] = useState<Place>(savedPlace);
   const [forecast, setForecast] = useState<RainResponse | null>(null);
   const [rainError, setRainError] = useState<string | null>(null);
   const [sky, setSky] = useState<Weather | null>(null);
+  const [air, setAir] = useState<AirQuality | null>(null);
+  const [weatherFailed, setWeatherFailed] = useState(false);
+  const [fetchedAt, setFetchedAt] = useState(0);
   const [now, setNow] = useState(Date.now());
+  const [mapOpen, setMapOpen] = useState(false);
 
   const pick = (p: Place) => {
     localStorage.setItem(PLACE_KEY, JSON.stringify(p));
@@ -68,6 +77,7 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
         (r) => {
           if (cancelled) return;
           setForecast(r);
+          setFetchedAt(Date.now());
           setRainError(null);
         },
         (error) => {
@@ -77,9 +87,19 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
           else setRainError('De regenverwachting is nu niet op te halen.');
         },
       );
-      weather(place.lat, place.lon).then((w) => !cancelled && setSky(w), () => {});
+      weather(place.lat, place.lon).then(
+        (w) => {
+          if (cancelled) return;
+          setSky(w);
+          setWeatherFailed(false);
+        },
+        () => !cancelled && setWeatherFailed(true),
+      );
+      airQuality(place.lat, place.lon).then((a) => !cancelled && setAir(a), () => {});
     };
     setForecast(null);
+    setSky(null);
+    setAir(null);
     load();
     const timer = setInterval(load, REFRESH_MS);
     return () => {
@@ -106,46 +126,88 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
     : null;
   // The types of the steps still ahead, aligned with summary.values.
   const types = forecast && summary ? forecast.series.slice(forecast.series.length - summary.values.length).map((s) => s.type) : [];
+  const graph =
+    summary && forecast
+      ? { startMs: summary.startMs, values: summary.values, types, stepMinutes: forecast.interval_minutes }
+      : null;
+  const age = Math.floor((now - fetchedAt) / 60_000);
+  const updated = age >= 30 ? `Bijgewerkt ${age} min geleden` : `Bijgewerkt ${clock(fetchedAt)}`;
 
   return (
     <div class="page">
       <header class="top">
+        <span class="title">Geen regen aub</span>
         <PlacePicker place={place} onPick={pick} />
-        <button class="link" onClick={() => signOut().then(onSignedOut)}>
-          Uitloggen
+        <button class="icon-button" onClick={() => setMapOpen(true)} aria-label="Radarkaart" title="Radarkaart">
+          <Glyph name="ic_map" />
         </button>
+        <SettingsMenu onSignOut={() => signOut().then(onSignedOut)} />
       </header>
 
-      <main class="grid">
-        <div class="column">
-          <section class="card verdict">
-            {rainError ? (
-              <h1 class="headline">{rainError}</h1>
-            ) : summary ? (
-              <>
-                <h1 class={`headline ${summary.isRain ? 'wet' : ''}`}>{summary.headline}</h1>
-                <p class="detail">{summary.detail}</p>
-                <RainGraph
-                  startMs={summary.startMs}
-                  values={summary.values}
-                  types={types}
-                  stepMinutes={forecast!.interval_minutes}
-                />
-                <p class="attribution">
-                  {forecast!.attribution}
-                  {forecast!.stale && ` · laatst bijgewerkt ${clock(Date.parse(forecast!.issued_at))}`}
-                </p>
-              </>
-            ) : (
-              <h1 class="headline muted">Laden…</h1>
-            )}
+      {rainError ? (
+        <section class="verdict">
+          <h1 class="headline">{rainError}</h1>
+        </section>
+      ) : summary && graph ? (
+        <>
+          <section class="verdict" aria-live="polite">
+            <h1 class={`headline ${summary.isRain ? 'wet' : ''}`}>{summary.headline}</h1>
+            <p class="detail">{summary.detail}</p>
           </section>
-          {sky && <WeatherView weather={sky} />}
+          {forecast!.stale && <p class="notice">De radar loopt achter: dit is de laatst bekende verwachting.</p>}
+          <section class="card graph-card">
+            <div class="graph-head">
+              <h2>
+                Komende 2 uur
+                <LegendMark />
+              </h2>
+              <span class="muted small">{updated}</span>
+            </div>
+            <RainGraph {...graph} />
+          </section>
+        </>
+      ) : (
+        <p class="loading-line">
+          <span class="spinner" aria-hidden="true" /> Regenradar ophalen…
+        </p>
+      )}
+
+      <RadarPreview lat={place.lat} lon={place.lon} onOpen={() => setMapOpen(true)} />
+
+      {sky && <WeatherView weather={sky} air={air} now={now} />}
+      {weatherFailed && !sky && (
+        <section class="card error">Het weerbericht kan nu niet worden opgehaald. Het wordt zo opnieuw geprobeerd.</section>
+      )}
+      {(sky || weatherFailed) && <WeatherFooter weather={sky} air={air} />}
+      <p class="sources">{forecast?.attribution ?? 'Radardata: KNMI, CC BY 4.0'}</p>
+
+      {mapOpen && <RadarFullMap lat={place.lat} lon={place.lon} graph={graph} onClose={() => setMapOpen(false)} />}
+    </div>
+  );
+}
+
+/** The app's settings button; the web page's only setting is signing out. */
+function SettingsMenu({ onSignOut }: { onSignOut: () => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [open]);
+  return (
+    <div class="menu" ref={box}>
+      <button class="icon-button" onClick={() => setOpen(!open)} aria-label="Instellingen" aria-expanded={open} title="Instellingen">
+        <Glyph name="ic_settings" />
+      </button>
+      {open && (
+        <div class="menu-card" role="menu">
+          <button role="menuitem" onClick={onSignOut}>
+            Uitloggen
+          </button>
         </div>
-        <div class="column">
-          <RadarMap lat={place.lat} lon={place.lon} />
-        </div>
-      </main>
+      )}
     </div>
   );
 }

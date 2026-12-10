@@ -2,73 +2,36 @@ import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 // MapLibre's worker as a bundled module chunk: Vite can't follow MapLibre's own worker URL.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { type RadarResponse, type WindResponse, radar, wind } from './api';
-import { clock, weekday } from './format';
 import { windScaleMax } from 'bridge';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { type PrecipType, type RadarResponse, type WindResponse, radar, wind } from './api';
+import { clock, weekday } from './format';
+import { Glyph } from './icons';
+import { RainGraph } from './RainGraph';
 import { WindField, WindParticles, windCss, windPicture } from './wind';
 
 // OpenFreeMap's worldwide vector style (OpenStreetMap data), as in the app (BaseMap.kt).
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const FRAME_MS = 600;
+const ATTRIBUTION = 'Radardata: KNMI, CC BY 4.0 · Kaart: OpenFreeMap © OpenMapTiles, data © OpenStreetMap';
+const WIND_ATTRIBUTION = 'Winddata: Open-Meteo.com, CC BY 4.0 · Kaart: OpenFreeMap © OpenMapTiles, data © OpenStreetMap';
 
 maplibregl.setWorkerUrl(workerUrl);
 
-interface Props {
-  lat: number;
-  lon: number;
-}
+type Corners = [[number, number], [number, number], [number, number], [number, number]];
+const corners = (b: RadarResponse['bounds']): Corners => [
+  [b.west, b.north],
+  [b.east, b.north],
+  [b.east, b.south],
+  [b.west, b.south],
+];
 
-/** The radar map: KNMI's frames from the relay over OpenFreeMap, played like the app does. */
-export function RadarMap({ lat, lon }: Props) {
-  const container = useRef<HTMLDivElement>(null);
-  const map = useRef<maplibregl.Map | null>(null);
-  const marker = useRef<maplibregl.Marker | null>(null);
+/** The relay's radar frames, refreshed every 5 minutes, played in a loop until paused. */
+function useRadarFrames() {
   const [data, setData] = useState<RadarResponse | null>(null);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
-  // Rain or wind, as the app's Regen / Wind switch.
-  const [layer, setLayer] = useState<'rain' | 'wind'>('rain');
-  const [windData, setWindData] = useState<WindResponse | null>(null);
-  const [windFailed, setWindFailed] = useState(false);
-  const [windIndex, setWindIndex] = useState(0);
-  const streaks = useRef<HTMLCanvasElement>(null);
-  const particles = useRef<WindParticles | null>(null);
-
-  useEffect(() => {
-    const m = new maplibregl.Map({
-      container: container.current!,
-      style: STYLE,
-      center: [lon, lat],
-      zoom: 7.5,
-      attributionControl: { compact: true },
-      // Page scrolling wins: on a phone the map pans with two fingers, on a computer it zooms with Ctrl + scroll.
-      cooperativeGestures: true,
-      locale: {
-        'CooperativeGesturesHandler.WindowsHelpText': 'Gebruik Ctrl + scrollen om in te zoomen op de kaart',
-        'CooperativeGesturesHandler.MacHelpText': 'Gebruik ⌘ + scrollen om in te zoomen op de kaart',
-        'CooperativeGesturesHandler.MobileHelpText': 'Gebruik twee vingers om de kaart te verschuiven',
-      },
-    });
-    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    m.on('load', () => setLoaded(true));
-    particles.current = new WindParticles(streaks.current!, (lng, lat) => m.project([lng, lat]));
-    m.on('move', () => particles.current?.clear());
-    m.on('resize', () => particles.current?.clear());
-    map.current = m;
-    marker.current = new maplibregl.Marker({ color: '#1f6feb' }).setLngLat([lon, lat]).addTo(m);
-    return () => {
-      particles.current?.stop();
-      m.remove();
-    };
-  }, []);
-
-  useEffect(() => {
-    marker.current?.setLngLat([lon, lat]);
-    map.current?.easeTo({ center: [lon, lat] });
-  }, [lat, lon]);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,9 +41,7 @@ export function RadarMap({ lat, lon }: Props) {
           if (cancelled) return;
           setData(r);
           setFailed(false);
-          // Start at "now": the newest observed frame.
-          const now = r.frames.findLastIndex((f) => f.kind === 'observed');
-          setIndex(Math.max(0, now));
+          setIndex(Math.max(0, r.frames.findLastIndex((f) => f.kind === 'observed')));
           // Warm the browser cache so playing doesn't stutter.
           for (const f of r.frames) new Image().src = f.url;
         },
@@ -100,32 +61,138 @@ export function RadarMap({ lat, lon }: Props) {
     return () => clearInterval(timer);
   }, [playing, data]);
 
+  return { data, index, setIndex, playing, setPlaying, failed };
+}
+
+/** A MapLibre map on [container], with the place's dot as the app draws it. */
+function useMap(container: { current: HTMLDivElement | null }, lat: number, lon: number, interactive: boolean, zoom: number) {
+  const map = useRef<maplibregl.Map | null>(null);
+  const dot = useRef<maplibregl.Marker | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    const m = new maplibregl.Map({
+      container: container.current!,
+      style: STYLE,
+      center: [lon, lat],
+      zoom,
+      interactive,
+      attributionControl: interactive ? { compact: true } : false,
+    });
+    m.on('load', () => setLoaded(true));
+    const element = document.createElement('div');
+    element.className = 'place-dot';
+    dot.current = new maplibregl.Marker({ element }).setLngLat([lon, lat]).addTo(m);
+    map.current = m;
+    return () => m.remove();
+  }, []);
+  useEffect(() => {
+    dot.current?.setLngLat([lon, lat]);
+    map.current?.jumpTo({ center: [lon, lat] });
+  }, [lat, lon]);
+  return { map, loaded };
+}
+
+/** Shows [url] as the image layer [id] over the map, made the first time. */
+function showImage(m: maplibregl.Map, id: string, url: string, coordinates: Corners, opacity: number) {
+  const source = m.getSource(id) as maplibregl.ImageSource | undefined;
+  if (source) {
+    source.updateImage({ url, coordinates });
+    m.setLayoutProperty(id, 'visibility', 'visible');
+  } else {
+    m.addSource(id, { type: 'image', url, coordinates });
+    m.addLayer({
+      id,
+      type: 'raster',
+      source: id,
+      paint: { 'raster-opacity': opacity, 'raster-resampling': 'linear', 'raster-fade-duration': 0 },
+    });
+  }
+}
+
+/** "Nu", "Gemeten, 10 min geleden" or "Verwachting, over 25 min", as the app's frameLabel. */
+function frameLabel(data: RadarResponse, index: number): string {
+  const frame = data.frames[index];
+  const minutes = Math.round((Date.parse(frame.time) - Date.parse(data.issued_at)) / 60_000);
+  if (frame.kind === 'observed') return minutes === 0 ? 'Nu' : `Gemeten, ${-minutes} min geleden`;
+  return `Verwachting, over ${minutes} min`;
+}
+
+interface PlaceProps {
+  lat: number;
+  lon: number;
+}
+
+/** The small looping radar map on the home page, as the app's RadarPreview. Tap it to open the full map. */
+export function RadarPreview({ lat, lon, onOpen }: PlaceProps & { onOpen: () => void }) {
+  const container = useRef<HTMLDivElement>(null);
+  const { map, loaded } = useMap(container, lat, lon, false, 7);
+  const { data, index, failed } = useRadarFrames();
+
   useEffect(() => {
     const m = map.current;
-    if (!m || !loaded || !data) return;
-    const frame = data.frames[index];
-    if (!frame) return;
-    const url = new URL(frame.url, location.href).href;
-    const b = data.bounds;
-    const coordinates: [[number, number], [number, number], [number, number], [number, number]] = [
-      [b.west, b.north],
-      [b.east, b.north],
-      [b.east, b.south],
-      [b.west, b.south],
-    ];
-    const source = m.getSource('radar') as maplibregl.ImageSource | undefined;
-    if (source) {
-      source.updateImage({ url, coordinates });
-    } else {
-      m.addSource('radar', { type: 'image', url, coordinates });
-      m.addLayer({
-        id: 'radar',
-        type: 'raster',
-        source: 'radar',
-        paint: { 'raster-opacity': 0.85, 'raster-resampling': 'linear', 'raster-fade-duration': 0 },
-      });
-    }
+    if (!m || !loaded || !data?.frames[index]) return;
+    showImage(m, 'radar', new URL(data.frames[index].url, location.href).href, corners(data.bounds), 0.85);
   }, [index, data, loaded]);
+
+  const frame = data?.frames[index];
+  return (
+    <section class="card map-preview">
+      <div class="map" ref={container} />
+      <button class="map-open" onClick={onOpen} aria-label="Open de radarkaart" />
+      <div class="map-chip">
+        {data && frame ? (
+          <>
+            <strong>{clock(Date.parse(frame.time))}</strong>
+            <span>{frameLabel(data, index)}</span>
+          </>
+        ) : (
+          <strong>{failed ? 'Radar niet beschikbaar' : 'Radar'}</strong>
+        )}
+      </div>
+    </section>
+  );
+}
+
+interface FullProps extends PlaceProps {
+  /** The 2-hour graph's data, so its marker follows the map. */
+  graph: { startMs: number; values: number[]; types: (PrecipType | null | undefined)[]; stepMinutes: number } | null;
+  onClose: () => void;
+}
+
+/** The full-screen radar map, as the app's RadarMapScreen: back, Regen / Wind, and the graph or the wind's hours below. */
+export function RadarFullMap({ lat, lon, graph, onClose }: FullProps) {
+  const container = useRef<HTMLDivElement>(null);
+  const streaks = useRef<HTMLCanvasElement>(null);
+  const particles = useRef<WindParticles | null>(null);
+  const { map, loaded } = useMap(container, lat, lon, true, 8);
+  const radarFrames = useRadarFrames();
+  const { data, index, setIndex, setPlaying, failed } = radarFrames;
+  const [layer, setLayer] = useState<'rain' | 'wind'>('rain');
+  const [windData, setWindData] = useState<WindResponse | null>(null);
+  const [windFailed, setWindFailed] = useState(false);
+  const [windIndex, setWindIndex] = useState(0);
+
+  useEffect(() => {
+    const m = map.current!;
+    particles.current = new WindParticles(streaks.current!, (lng, la) => m.project([lng, la]));
+    m.on('move', () => particles.current?.clear());
+    m.on('resize', () => particles.current?.clear());
+    const close = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', close);
+    document.body.classList.add('locked');
+    return () => {
+      particles.current?.stop();
+      document.removeEventListener('keydown', close);
+      document.body.classList.remove('locked');
+    };
+  }, []);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !loaded || !data?.frames[index]) return;
+    showImage(m, 'radar', new URL(data.frames[index].url, location.href).href, corners(data.bounds), 0.85);
+    m.setLayoutProperty('radar', 'visibility', layer === 'rain' ? 'visible' : 'none');
+  }, [index, data, loaded, layer]);
 
   // The wind grid, loaded the first time the wind map is picked and every 10 minutes while it shows.
   useEffect(() => {
@@ -135,11 +202,11 @@ export function RadarMap({ lat, lon }: Props) {
       wind().then(
         (w) => {
           if (cancelled) return;
-          setWindData(w);
+          setWindData((old) => {
+            if (!old) setWindIndex(Math.max(0, w.frames.findLastIndex((f) => Date.parse(f.time) <= Date.now())));
+            return w;
+          });
           setWindFailed(false);
-          // Start at the current hour.
-          const now = w.frames.findLastIndex((f) => Date.parse(f.time) <= Date.now());
-          setWindIndex((i) => (windData ? i : Math.max(0, now)));
         },
         () => !cancelled && setWindFailed(true),
       );
@@ -151,93 +218,78 @@ export function RadarMap({ lat, lon }: Props) {
     };
   }, [layer]);
 
-  const windFrame = windData?.frames[Math.min(windIndex, windData.frames.length - 1)];
-  const windField = windData && windFrame ? new WindField(windData.bounds, windData.nx, windData.ny, windFrame.u, windFrame.v) : null;
-
-  // Show one layer: the radar frames or the wind colours with their streaks.
   useEffect(() => {
     const m = map.current;
     if (!m || !loaded) return;
-    if (m.getLayer('radar')) m.setLayoutProperty('radar', 'visibility', layer === 'rain' ? 'visible' : 'none');
-    if (layer !== 'wind' || !windField || !windData) {
+    const frame = windData?.frames[Math.min(windIndex, windData.frames.length - 1)];
+    if (layer !== 'wind' || !windData || !frame) {
       if (m.getLayer('wind')) m.setLayoutProperty('wind', 'visibility', 'none');
       particles.current?.setField(null);
       return;
     }
-    const b = windData.bounds;
-    const coordinates: [[number, number], [number, number], [number, number], [number, number]] = [
-      [b.west, b.north],
-      [b.east, b.north],
-      [b.east, b.south],
-      [b.west, b.south],
-    ];
-    const url = windPicture(windField);
-    const source = m.getSource('wind') as maplibregl.ImageSource | undefined;
-    if (source) {
-      source.updateImage({ url, coordinates });
-      m.setLayoutProperty('wind', 'visibility', 'visible');
-    } else {
-      m.addSource('wind', { type: 'image', url, coordinates });
-      m.addLayer({
-        id: 'wind',
-        type: 'raster',
-        source: 'wind',
-        paint: { 'raster-opacity': 0.7, 'raster-resampling': 'linear', 'raster-fade-duration': 0 },
-      });
-    }
-    particles.current?.setField(windField);
+    const field = new WindField(windData.bounds, windData.nx, windData.ny, frame.u, frame.v);
+    showImage(m, 'wind', windPicture(field), corners(windData.bounds), 0.7);
+    particles.current?.setField(field);
   }, [layer, loaded, windData, windIndex]);
 
+  // The graph's marker sits on the map's frame while it is a forecast within the two hours.
   const frame = data?.frames[index];
-  const issued = data ? Date.parse(data.issued_at) : 0;
-  const label = frame
-    ? (() => {
-        const minutes = Math.round((Date.parse(frame.time) - issued) / 60_000);
-        if (frame.kind === 'observed') return minutes === 0 ? 'Nu' : `${-minutes} min geleden`;
-        return `Over ${minutes} min`;
-      })()
-    : '';
+  let graphIndex: number | null = null;
+  if (graph && frame) {
+    const offset = (Date.parse(frame.time) - graph.startMs) / (graph.stepMinutes * 60_000);
+    const i = Math.round(offset);
+    if (offset >= -0.5 && i < graph.values.length) graphIndex = i;
+  }
+  const selectGraph = (i: number | null) => {
+    if (i === null || !graph || !data) {
+      setPlaying(true);
+      return;
+    }
+    setPlaying(false);
+    const time = graph.startMs + i * graph.stepMinutes * 60_000;
+    let best = 0;
+    data.frames.forEach((f, k) => {
+      if (Math.abs(Date.parse(f.time) - time) < Math.abs(Date.parse(data.frames[best].time) - time)) best = k;
+    });
+    setIndex(best);
+  };
 
   return (
-    <section class="card map-card">
-      <div class="map-wrap">
-        <div class="map" ref={container} />
-        <canvas class="wind-streaks" ref={streaks} hidden={layer !== 'wind'} aria-hidden="true" />
-        <div class="layer-switch" role="radiogroup" aria-label="Kaartlaag">
-          {(['rain', 'wind'] as const).map((l) => (
-            <button role="radio" aria-checked={layer === l} class={layer === l ? 'on' : ''} onClick={() => setLayer(l)}>
-              {l === 'rain' ? 'Regen' : 'Wind'}
-            </button>
-          ))}
-        </div>
+    <div class="full-map" role="dialog" aria-label="Radarkaart">
+      <div class="map" ref={container} />
+      <canvas class="wind-streaks" ref={streaks} hidden={layer !== 'wind'} aria-hidden="true" />
+      <button class="map-back" onClick={onClose} aria-label="Terug">
+        <Glyph name="ic_back" />
+      </button>
+      <div class="layer-switch" role="radiogroup" aria-label="Kaartlaag">
+        {(['rain', 'wind'] as const).map((l) => (
+          <button role="radio" aria-checked={layer === l} class={layer === l ? 'on' : ''} onClick={() => setLayer(l)}>
+            {layer === l && (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z" fill="currentColor" />
+              </svg>
+            )}
+            {l === 'rain' ? 'Regen' : 'Wind'}
+          </button>
+        ))}
       </div>
-      {layer === 'wind' ? (
-        <WindControls data={windData} failed={windFailed} index={windIndex} onIndex={setWindIndex} />
-      ) : (
-      <>
-      <div class="map-controls">
-        <button class="round" onClick={() => setPlaying(!playing)} aria-label={playing ? 'Pauzeren' : 'Afspelen'}>
-          {playing ? '❚❚' : '▶'}
-        </button>
-        <input
-          type="range"
-          min={0}
-          max={Math.max(0, (data?.frames.length ?? 1) - 1)}
-          value={index}
-          aria-label="Tijdstip op de radar"
-          onInput={(e) => {
-            setPlaying(false);
-            setIndex(Number((e.target as HTMLInputElement).value));
-          }}
-        />
-        <span class="map-time">
-          {failed ? 'Radar niet beschikbaar' : frame ? `${clock(Date.parse(frame.time))} · ${label}` : 'Laden…'}
-        </span>
+      <div class="map-sheet">
+        {layer === 'wind' ? (
+          <WindControls data={windData} failed={windFailed} index={windIndex} onIndex={setWindIndex} />
+        ) : (
+          <>
+            {failed ? (
+              <p class="map-message">De radarbeelden zijn nu niet te laden.</p>
+            ) : !data ? (
+              <p class="map-message">Radarbeelden laden…</p>
+            ) : graph ? (
+              <RainGraph {...graph} height={96} legendMark selected={graphIndex} onSelect={selectGraph} />
+            ) : null}
+            <p class="attribution">{ATTRIBUTION}</p>
+          </>
+        )}
       </div>
-      {data && <p class="attribution">{data.attribution}</p>}
-      </>
-      )}
-    </section>
+    </div>
   );
 }
 
@@ -246,7 +298,14 @@ const LEGEND_KMH = [0, 25, 50, 75, 100];
 /** The hour slider and the speed legend under the wind map, as the app's WindControls. */
 function WindControls(props: { data: WindResponse | null; failed: boolean; index: number; onIndex: (i: number) => void }) {
   const { data, failed, index, onIndex } = props;
-  if (!data) return <p class="map-message muted">{failed ? 'De wind is nu niet te laden.' : 'Wind laden…'}</p>;
+  if (!data) {
+    return (
+      <>
+        <p class="map-message">{failed ? 'De wind is nu niet te laden.' : 'Wind laden…'}</p>
+        <p class="attribution">{WIND_ATTRIBUTION}</p>
+      </>
+    );
+  }
   const i = Math.min(index, data.frames.length - 1);
   const time = Date.parse(data.frames[i].time);
   const label = Math.abs(time - Date.now()) < 30 * 60_000 ? 'Nu' : `${weekday(time)} ${clock(time)}`;
@@ -254,28 +313,27 @@ function WindControls(props: { data: WindResponse | null; failed: boolean; index
   const stops = Array.from({ length: 13 }, (_, k) => `${windCss(((k / 12) * maxKmh) / 3.6)} ${((k / 12) * 100).toFixed(1)}%`);
   return (
     <>
-      <div class="map-controls">
+      <div class="wind-hour">{label}</div>
+      {data.frames.length > 1 && (
         <input
           type="range"
+          class="slider"
           min={0}
           max={data.frames.length - 1}
           value={i}
           aria-label="Tijdstip van de windkaart"
           onInput={(e) => onIndex(Number((e.target as HTMLInputElement).value))}
         />
-        <span class="map-time">{label}</span>
+      )}
+      <div class="wind-bar" style={{ background: `linear-gradient(to right, ${stops.join(', ')})` }} />
+      <div class="wind-labels">
+        {LEGEND_KMH.map((kmh) => (
+          <span style={{ left: `${Math.min(100, (kmh / maxKmh) * 100)}%` }}>
+            {kmh === LEGEND_KMH[LEGEND_KMH.length - 1] ? `${kmh} km/u` : kmh}
+          </span>
+        ))}
       </div>
-      <div class="wind-legend">
-        <div class="wind-bar" style={{ background: `linear-gradient(to right, ${stops.join(', ')})` }} />
-        <div class="wind-labels">
-          {LEGEND_KMH.map((kmh) => (
-            <span style={{ left: `${Math.min(100, (kmh / maxKmh) * 100)}%` }}>
-              {kmh === LEGEND_KMH[LEGEND_KMH.length - 1] ? `${kmh} km/u` : kmh}
-            </span>
-          ))}
-        </div>
-      </div>
-      <p class="attribution">{data.attribution.replace('Weather data', 'Winddata')}</p>
+      <p class="attribution">{WIND_ATTRIBUTION}</p>
     </>
   );
 }

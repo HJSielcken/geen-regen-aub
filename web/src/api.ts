@@ -64,40 +64,71 @@ export interface Weather {
   current: {
     time: number;
     temperature_2m: number;
-    apparent_temperature: number;
+    apparent_temperature: number | null;
     weather_code: number;
     is_day: number;
-    wind_speed_10m: number;
-    wind_direction_10m: number;
+    wind_speed_10m: number | null;
+    wind_gusts_10m: number | null;
+    wind_direction_10m: number | null;
+    relative_humidity_2m: number | null;
   };
   hourly: {
     time: number[];
     temperature_2m: number[];
     weather_code: number[];
     is_day: number[];
-    precipitation_probability: number[];
+    precipitation_probability: (number | null)[];
+    precipitation: (number | null)[];
+    wind_speed_10m: (number | null)[];
+    wind_direction_10m: (number | null)[];
   };
   daily: {
     time: number[];
     weather_code: number[];
     temperature_2m_max: number[];
     temperature_2m_min: number[];
-    precipitation_sum: number[];
+    precipitation_sum: (number | null)[];
+    precipitation_probability_max: (number | null)[];
+    wind_speed_10m_max: (number | null)[];
+    wind_gusts_10m_max: (number | null)[];
+    wind_direction_10m_dominant: (number | null)[];
+    sunrise: number[];
+    sunset: number[];
+    uv_index_max: (number | null)[];
   };
+  /** When the page fetched it (ms). */
+  fetchedAt: number;
 }
 
-/** The general forecast straight from Open-Meteo (free, no key, CC BY 4.0), as the app asks for it. */
+const coordinates = (lat: number, lon: number) => `latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}`;
+
+/** The general forecast straight from Open-Meteo (free, no key, CC BY 4.0), with the app's query (OpenMeteoWeatherApi). */
 export async function weather(lat: number, lon: number): Promise<Weather> {
   const query =
-    'current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m' +
-    '&hourly=temperature_2m,weather_code,is_day,precipitation_probability' +
-    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum' +
-    '&timezone=auto&timeformat=unixtime&forecast_days=7&wind_speed_unit=kmh';
-  const response = await fetch(
-    `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&${query}`,
-  );
+    'current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,' +
+    'wind_gusts_10m,wind_direction_10m,relative_humidity_2m' +
+    '&hourly=temperature_2m,weather_code,is_day,precipitation_probability,precipitation,' +
+    'wind_speed_10m,wind_direction_10m' +
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,' +
+    'precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,' +
+    'sunrise,sunset,uv_index_max' +
+    '&timezone=auto&timeformat=unixtime&forecast_days=10&wind_speed_unit=kmh';
+  const response = await fetch(`https://api.open-meteo.com/v1/forecast?${coordinates(lat, lon)}&${query}`);
   if (!response.ok) throw new Error(`Open-Meteo: ${response.status}`);
-  return response.json() as Promise<Weather>;
+  return { ...((await response.json()) as Omit<Weather, 'fetchedAt'>), fetchedAt: Date.now() };
+}
+
+export interface AirQuality {
+  current: { european_aqi: number | null } | null;
+  hourly: { time: number[]; european_aqi: (number | null)[] };
+}
+
+/** The European AQI now and per hour (Copernicus CAMS through Open-Meteo), as the app asks for it. */
+export async function airQuality(lat: number, lon: number): Promise<AirQuality> {
+  const query = 'current=european_aqi&hourly=european_aqi&timezone=auto&timeformat=unixtime&forecast_days=2';
+  const response = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${coordinates(lat, lon)}&${query}`);
+  if (!response.ok) throw new Error(`Open-Meteo air quality: ${response.status}`);
+  return response.json() as Promise<AirQuality>;
 }
 
 export interface Place {

@@ -32,3 +32,5 @@ private val clock = DateTimeFormatter.ofPattern("HH:mm")
 fun VerdictText.dutch(verdict: Verdict, zone: ZoneId): String = dutch(verdict) { clock.format(it.atZone(zone)) }
 
 fun kotlin.time.Instant.atZone(zone: ZoneId): ZonedDateTime = toJavaInstant().atZone(zone)
+
+fun Moon.phase(at: java.time.Instant): MoonPhase = phase(at.toKotlinInstant())

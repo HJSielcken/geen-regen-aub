@@ -1,83 +1,181 @@
-import { rainFraction, smoothPath, soften } from 'bridge';
-import { useState } from 'preact/hooks';
+import { rainGraphFraction, rainGraphTop, rainTypeRuns, smoothPath, soften } from 'bridge';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PrecipType } from './api';
 import { PRECIP_COLORS, PRECIP_DUTCH } from './colors';
-import { clock } from './format';
+import { clock, mmPerHour } from './format';
 import { LegendMark } from './Legend';
 
-const W = 600;
-const H = 160;
+const LIGHT = 0.1;
+const MODERATE = 2.5;
+const HEAVY = 10;
 
 interface Props {
   startMs: number;
   values: number[];
   types: (PrecipType | null | undefined)[];
   stepMinutes: number;
+  /** Height of the drawing in px: 180 on the home page, 96 under the full map, as in the app. */
+  height?: number;
+  /** A tiny "i" at the readout's end for the colour legend, where the graph has no heading. */
+  legendMark?: boolean;
+  /** Pass both to steer the marker from outside (the full map keeps it in step with its frames). */
+  selected?: number | null;
+  onSelect?: (index: number | null) => void;
 }
 
-/** The 2-hour rain graph: the app's log scale and monotone curve, from the shared Kotlin. */
-export function RainGraph({ startMs, values, types, stepMinutes }: Props) {
-  const [selected, setSelected] = useState<number | null>(null);
-  if (values.length < 2) return null;
+/** Keeps track of an element's width in px. */
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const element = ref.current!;
+    const observer = new ResizeObserver(() => setWidth(element.clientWidth));
+    observer.observe(element);
+    setWidth(element.clientWidth);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
 
-  const heights = soften(values.map((v) => rainFraction(v)));
-  const step = W / (values.length - 1);
-  const xs = heights.map((_, i) => i * step);
-  const ys = heights.map((h) => H - h * (H - 8));
-  const line = smoothPath(xs, ys);
-  const area = `${line} L${W} ${H} L0 ${H} Z`;
+/**
+ * The 2-hour rain graph as the app draws it (RainGraph.kt): a smooth area on a logarithmic scale,
+ * dashed lines at moderate and heavy with their names beside them, each run of rain, sleet, snow or
+ * hail in its own colours. Tap or slide along it to read a moment; tap the same moment again to let go.
+ */
+export function RainGraph({ startMs, values, types, stepMinutes, height = 180, legendMark, selected, onSelect }: Props) {
+  const [own, setOwn] = useState<number | null>(null);
+  const [box, width] = useWidth();
+  const dragging = useRef(false);
+  useEffect(() => setOwn(null), [startMs]);
+  const steered = onSelect !== undefined;
+  const sel = steered ? (selected ?? null) : own;
+  const select = (index: number | null) => (steered ? onSelect!(index) : setOwn(index));
 
-  // The graph takes the colours of the most wintry type that falls (hail > snow > sleet > rain).
-  const falling = new Set(values.flatMap((v, i) => (v >= 0.1 ? [types[i] ?? 'rain'] : [])));
-  const shown: PrecipType = (['hail', 'snow', 'sleet', 'rain'] as const).find((t) => falling.has(t)) ?? 'rain';
-  const [light, moderate, heavy] = PRECIP_COLORS[shown];
+  const H = height;
+  const W = Math.max(width, 1);
+  const top = rainGraphTop(values);
+  const yOf = (v: number) => H * (1 - rainGraphFraction(v, top));
+  const n = values.length;
+  const step = n > 1 ? W / (n - 1) : W;
+  const xs = values.map((_, i) => i * step);
+  // Below drizzle counts as dry and sits on the baseline; the steps are softened as in the app.
+  const soft = soften(values.map((v) => (v < LIGHT ? 0 : H - yOf(v))));
+  const ys = soft.map((h) => H - h);
+  const wet = ys.some((y) => y < H);
+  const line = n > 0 ? smoothPath(xs, ys) : '';
+  const area = `${line} L${xs[n - 1] ?? 0} ${H} L0 ${H} Z`;
+  const flat = rainTypeRuns(values, types.map((t) => t ?? null));
+  const runs: { type: PrecipType; first: number; last: number }[] = [];
+  for (let k = 0; k + 2 < flat.length; k += 3) runs.push({ type: flat[k] as PrecipType, first: +flat[k + 1], last: +flat[k + 2] });
 
-  const pick = (event: PointerEvent) => {
-    const box = (event.currentTarget as SVGElement).getBoundingClientRect();
-    const x = ((event.clientX - box.left) / box.width) * W;
-    setSelected(Math.max(0, Math.min(values.length - 1, Math.round(x / step))));
+  const indexAt = (event: PointerEvent) => {
+    const rect = (event.currentTarget as Element).getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    return Math.max(0, Math.min(n - 1, Math.round(x / step)));
   };
 
-  const ticks = [0, 6, 12, 18, 24].filter((i) => i < values.length);
-  const sel = selected;
+  const readout =
+    sel !== null && sel >= 0 && sel < n
+      ? `${clock(startMs + sel * stepMinutes * 60_000)} · ${
+          values[sel] < LIGHT
+            ? 'droog'
+            : (types[sel] ?? 'rain') === 'rain'
+              ? mmPerHour(values[sel])
+              : `${PRECIP_DUTCH[types[sel]!]} · ${mmPerHour(values[sel])}`
+        }`
+      : ' ';
+
+  const marks = [0, Math.floor(n / 4), Math.floor(n / 2), Math.floor((n * 3) / 4), n - 1];
+  const bandY = (band: number) => yOf(band);
+  // Band names beside the dashed lines, kept apart as the app's BandLabels does.
+  const heavyLabel = Math.max(0, bandY(HEAVY) - 8);
+  const moderateLabel = Math.max(heavyLabel + 16, bandY(MODERATE) - 8);
 
   return (
     <figure class="graph">
       <div class="graph-readout" aria-live="polite">
-        {sel === null
-          ? 'Tik of wijs in de grafiek voor een tijdstip'
-          : `${clock(startMs + sel * stepMinutes * 60_000)} · ${
-              values[sel] < 0.1 ? 'droog' : `${values[sel].toFixed(1)} mm/u ${PRECIP_DUTCH[types[sel] ?? 'rain']}`
-            }`}
-        <LegendMark />
+        {readout}
+        {legendMark && <LegendMark />}
       </div>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        role="img"
-        aria-label="Neerslag de komende twee uur"
-        onPointerMove={pick}
-        onPointerDown={pick}
-        onPointerLeave={() => setSelected(null)}
-      >
-        <defs>
-          <linearGradient id="rain-fill" x1="0" y1="1" x2="0" y2="0">
-            <stop offset="0" stop-color={light} />
-            <stop offset="0.5" stop-color={moderate} />
-            <stop offset="1" stop-color={heavy} />
-          </linearGradient>
-        </defs>
-        {[0.25, 0.5, 0.75].map((f) => (
-          <line class="grid" x1="0" x2={W} y1={H * f} y2={H * f} />
-        ))}
-        <path d={area} fill="url(#rain-fill)" opacity="0.9" />
-        <path d={line} fill="none" stroke={moderate} stroke-width="2" vector-effect="non-scaling-stroke" />
-        {sel !== null && <line class="marker" x1={sel * step} x2={sel * step} y1="0" y2={H} />}
-      </svg>
+      <div class="graph-row">
+        <div class="graph-draw" ref={box} style={{ height: `${H}px` }}>
+          <svg
+            width={W}
+            height={H}
+            role="img"
+            aria-label="Neerslag de komende twee uur"
+            onPointerDown={(e) => {
+              dragging.current = true;
+              const i = indexAt(e);
+              select(sel === i && e.pointerType !== 'mouse' ? null : i);
+            }}
+            onPointerMove={(e) => {
+              if (dragging.current || e.pointerType === 'mouse') select(indexAt(e));
+            }}
+            onPointerUp={() => (dragging.current = false)}
+            onPointerCancel={() => (dragging.current = false)}
+            onPointerLeave={(e) => {
+              dragging.current = false;
+              if (e.pointerType === 'mouse' && !steered) select(null);
+            }}
+          >
+            <defs>
+              {runs.map((run, k) => {
+                const [light, moderate, heavy] = PRECIP_COLORS[run.type];
+                const left = run.first === 0 ? -step : xs[run.first] - step / 2;
+                const right = run.last === n - 1 ? W + step : xs[run.last] + step / 2;
+                return (
+                  <>
+                    <linearGradient id={`rain-${k}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={H}>
+                      <stop offset="0" stop-color={heavy} />
+                      <stop offset={bandY(HEAVY) / H} stop-color={heavy} />
+                      <stop offset={bandY(MODERATE) / H} stop-color={moderate} />
+                      <stop offset="1" stop-color={light} />
+                    </linearGradient>
+                    <clipPath id={`run-${k}`}>
+                      <rect x={left} y={-step} width={right - left} height={H + 2 * step} />
+                    </clipPath>
+                  </>
+                );
+              })}
+            </defs>
+            {[MODERATE, HEAVY].map((band) => (
+              <line class="guide" x1="0" x2={W} y1={bandY(band)} y2={bandY(band)} />
+            ))}
+            {wet &&
+              runs.map((_, k) => (
+                <g clip-path={`url(#run-${k})`}>
+                  <path d={area} fill={`url(#rain-${k})`} opacity="0.55" />
+                  <path
+                    d={line}
+                    fill="none"
+                    stroke={`url(#rain-${k})`}
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </g>
+              ))}
+            {sel !== null && sel >= 0 && sel < n && (
+              <g class="marker">
+                <line x1={xs[sel]} x2={xs[sel]} y1="0" y2={H} />
+                <circle cx={xs[sel]} cy={ys[sel]} r="5" />
+                <circle class="hole" cx={xs[sel]} cy={ys[sel]} r="2.5" />
+              </g>
+            )}
+            <line class="baseline" x1="0" x2={W} y1={H} y2={H} />
+          </svg>
+        </div>
+        <div class="bands" style={{ height: `${H}px` }} aria-hidden="true">
+          <span style={{ top: `${heavyLabel}px` }}>zwaar</span>
+          <span style={{ top: `${moderateLabel}px` }}>matig</span>
+          <span style={{ bottom: 0 }}>licht</span>
+        </div>
+      </div>
       <div class="graph-axis">
-        {ticks.map((i) => (
-          <span style={{ left: `${(i / (values.length - 1)) * 100}%` }}>
-            {i === 0 ? 'Nu' : clock(startMs + i * stepMinutes * 60_000)}
+        {marks.map((i, k) => (
+          <span class={k === 0 ? 'start' : k === marks.length - 1 ? 'end' : ''}>
+            {k === 0 ? 'Nu' : clock(startMs + i * stepMinutes * 60_000)}
           </span>
         ))}
       </div>

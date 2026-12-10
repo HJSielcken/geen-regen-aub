@@ -30,3 +30,12 @@ For a local relay: `cd relay && RELAY_SHARED_SECRET=x WEB_PASSWORD=test KNMI_API
 
 Nothing separate: the relay's Docker image builds this page and serves it (see `relay/README.md`,
 "Web app"). The page signs in with `WEB_PASSWORD`; the app's shared secret never reaches the browser.
+
+## Demo build
+
+`pnpm build --mode demo --base ./` builds the page with made-up rain, radar, wind and weather
+(`src/demo.ts`), signed in and without a relay, so it can be tried anywhere. The real build never
+includes it.
+
+The weather icons in `src/icons/` are the app's own, turned into SVG by `python3 scripts/vector2svg.py`
+(run it again when the app's drawables change).
