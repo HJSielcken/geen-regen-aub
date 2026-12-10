@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import type { PrecipType } from './api';
 import { PRECIP_COLORS, PRECIP_DUTCH } from './colors';
 import { clock } from './format';
+import { LegendMark } from './Legend';
 
 const W = 600;
 const H = 160;
@@ -48,6 +49,7 @@ export function RainGraph({ startMs, values, types, stepMinutes }: Props) {
           : `${clock(startMs + sel * stepMinutes * 60_000)} · ${
               values[sel] < 0.1 ? 'droog' : `${values[sel].toFixed(1)} mm/u ${PRECIP_DUTCH[types[sel] ?? 'rain']}`
             }`}
+        <LegendMark />
       </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
