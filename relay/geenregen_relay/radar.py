@@ -99,6 +99,13 @@ class Step:
     missing: frozenset[int]
     per_hour: float  # factor to turn a calibrated value into mm/h
 
+    def mm_per_hour(self) -> np.ndarray:
+        """Rain rate per cell in mm/h, 0 where data is missing."""
+        mm = np.maximum(0.0, (self.scale * self.raw.astype(np.float64) + self.offset) * self.per_hour)
+        if self.missing:
+            mm[np.isin(self.raw, list(self.missing))] = 0.0
+        return mm
+
 
 @dataclass(frozen=True)
 class RadarForecast:

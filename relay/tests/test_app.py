@@ -30,6 +30,7 @@ def test_healthz_is_open_and_reveals_no_secrets():
         "last_knmi_error": None,
         "last_open_meteo_error": None,
         "last_wind_error": None,
+        "last_precip_error": None,
     }
     assert "s3cret" not in response.text
 

@@ -15,11 +15,26 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+import numpy as np
+
 from .config import Settings
 from .frames import FrameRenderer
 from .knmi import KnmiClient, KnmiError
 from .openmeteo import ATTRIBUTION as OPEN_METEO_ATTRIBUTION
 from .openmeteo import OpenMeteoClient, OpenMeteoError, resample
+from .precip import (
+    NAMES,
+    STATIONS_MAX_AGE,
+    HailMap,
+    PrecipFields,
+    Stations,
+    classify,
+    decode_hail,
+    decode_stations,
+    hail_distance,
+    on_grid,
+    wet_bulb_field,
+)
 from .radar import RadarForecast, RadarFormatError, decode
 
 log = logging.getLogger("geenregen_relay")
@@ -36,6 +51,11 @@ OPEN_METEO_TTL = timedelta(minutes=5)
 OPEN_METEO_CACHE_SIZE = 2048
 # How far back the radar map shows observed rain.
 MAP_HISTORY = timedelta(hours=1)
+# Extra KNMI datasets for what falls (see precip.py): hail probability and station observations.
+HAIL_DATASET = ("radar_hail_warning_5min", "1.0")
+STATIONS_DATASET = ("10-minute-in-situ-meteorological-observations", "1.0")
+# A hail measurement older than this (relative to the radar) is not used.
+HAIL_MAX_AGE = timedelta(minutes=20)
 # De Bilt: every KNMI grid must cover it, else the file's projection was read wrongly.
 SANITY_POINT = (52.10, 5.18)
 
@@ -82,6 +102,7 @@ def build_body(
     stale: bool,
     attribution: str,
     now: datetime,
+    types: list[str] | None = None,
 ) -> dict:
     values = [round(max(0.0, v), 1) for v in values]
     times = [issued_at + i * INTERVAL for i in range(STEPS)]
@@ -95,7 +116,11 @@ def build_body(
         "generated_at": _iso(now),
         "interval_minutes": 5,
         "unit": "mm/h",
-        "series": [{"time": _iso(t), "mm_per_hour": v} for t, v in zip(times, values, strict=True)],
+        "series": [
+            {"time": _iso(t), "mm_per_hour": v}
+            | ({} if types is None else {"type": types[i] if v >= RAIN_THRESHOLD else None})
+            for i, (t, v) in enumerate(zip(times, values, strict=True))
+        ],
         "summary": {
             "raining_now": wet[0],
             "rain_starts_at": None if start is None else _iso(times[start]),
@@ -137,6 +162,14 @@ class ForecastService:
         self._renderer_grid = None
         self._forecast_frames: list[MapFrame] = []
         self._observed_frames: OrderedDict[datetime, MapFrame] = OrderedDict()
+        # What falls: newest hail measurement and station observations (precip.py), per radar grid.
+        self._hail: HailMap | None = None
+        self._hail_name: str | None = None
+        self._stations: Stations | None = None
+        self._stations_name: str | None = None
+        self._precip: PrecipFields | None = None
+        self._precip_key: tuple | None = None
+        self.last_precip_error: str | None = None
 
     # --- KNMI -------------------------------------------------------------------------------
 
@@ -149,6 +182,7 @@ class ForecastService:
         if self._knmi is None:
             return False
         with self._lock:
+            self._refresh_precip()
             try:
                 files = self._knmi.latest_files(count=1)
                 if not files:
@@ -169,6 +203,7 @@ class ForecastService:
                 return False
             self.last_knmi_error = None
             self._radar = forecast
+            self._precip = None  # rebuilt for the new grid and issue time
             self._radar_fetched_at = self._clock()
             try:
                 self._render_frames(forecast)
@@ -177,21 +212,79 @@ class ForecastService:
             log.info("Loaded %s (issued %s, %d steps)", name, _iso(forecast.issued_at), len(forecast.steps))
             return True
 
+    def _refresh_precip(self) -> None:
+        """Fetch the newest hail and station files when they are new. Failures only cost the colours."""
+        for dataset, version in (HAIL_DATASET, STATIONS_DATASET):
+            try:
+                files = self._knmi.latest_files(count=1, dataset=dataset, version=version)
+                if not files:
+                    continue
+                name = files[0].filename
+                if dataset == HAIL_DATASET[0]:
+                    if name != self._hail_name:
+                        self._hail = decode_hail(name, self._knmi.download(name, dataset=dataset, version=version))
+                        self._hail_name = name
+                        self._precip = None
+                elif name != self._stations_name:
+                    self._stations = decode_stations(name, self._knmi.download(name, dataset=dataset, version=version))
+                    self._stations_name = name
+                    self._precip = None
+                self.last_precip_error = None
+            except Exception as error:  # never let the extras break the rain
+                log.warning("Refreshing %s failed: %s", dataset, error)
+                self.last_precip_error = f"{_iso(self._clock())} {dataset}: {type(error).__name__}: {error}"
+
+    def precip_fields(self) -> PrecipFields | None:
+        """Snow/sleet/hail inputs on the current radar grid, or None when there are none."""
+        radar = self._radar
+        if radar is None:
+            return None
+        hail, stations = self._hail, self._stations
+        if hail is not None and abs(hail.time - radar.issued_at) > HAIL_MAX_AGE:
+            hail = None
+        if stations is not None and abs(stations.time - radar.issued_at) > STATIONS_MAX_AGE:
+            stations = None
+        key = (radar.filename, None if hail is None else hail.time, None if stations is None else stations.time)
+        if self._precip is not None and self._precip_key == key:
+            return self._precip
+        if hail is None and stations is None:
+            return None
+        hail_now = None if hail is None else on_grid(hail, radar.grid)
+        fields = PrecipFields(
+            wet_bulb=None if stations is None else wet_bulb_field(radar.grid, stations),
+            hail_now=hail_now,
+            hail_now_time=None if hail is None else hail.time,
+            hail_dist=None if hail_now is None else hail_distance(hail_now),
+        )
+        self._precip, self._precip_key = fields, key
+        return fields
+
     def _render_frames(self, forecast: RadarForecast) -> None:
         if self._renderer is None or self._renderer_grid != forecast.grid:
             self._renderer = FrameRenderer(forecast.grid)
             self._renderer_grid = forecast.grid
             self._observed_frames.clear()
         issued = forecast.issued_at
-        frames = [
-            MapFrame(
-                id=_frame_id(issued, step.time),
-                time=step.time,
-                kind="observed" if index == 0 else "forecast",
-                png=self._renderer.png(step),
+        try:
+            precip = self.precip_fields()
+        except Exception:  # without the extras the frames are plain rain
+            log.exception("Working out snow and hail failed")
+            precip = None
+        frames = []
+        for index, step in enumerate(forecast.steps):
+            wet_bulb = hail = None
+            if precip is not None:
+                wet_bulb = precip.wet_bulb
+                if precip.hail_dist is not None:
+                    hail = precip.hail_mask(step.time, step.mm_per_hour())
+            frames.append(
+                MapFrame(
+                    id=_frame_id(issued, step.time),
+                    time=step.time,
+                    kind="observed" if index == 0 else "forecast",
+                    png=self._renderer.png(step, wet_bulb, hail),
+                )
             )
-            for index, step in enumerate(forecast.steps)
-        ]
         self._forecast_frames = frames
         self._observed_frames[issued] = frames[0]
         for old in [t for t in self._observed_frames if issued - t > MAP_HISTORY]:
@@ -232,7 +325,7 @@ class ForecastService:
             self._thread.join(timeout=5)
             self._thread = None
 
-    def _knmi_values(self, lat: float, lon: float) -> tuple[RadarForecast, list[float]] | None:
+    def _knmi_values(self, lat: float, lon: float) -> tuple[RadarForecast, list[float], list[str] | None] | None:
         radar = self._radar
         if radar is None:
             return None
@@ -241,7 +334,26 @@ class ForecastService:
             return None
         by_time = {t: v for t, v in series}
         times = [radar.issued_at + i * INTERVAL for i in range(STEPS)]
-        return radar, [by_time.get(t) or 0.0 for t in times]
+        values = [by_time.get(t) or 0.0 for t in times]
+        return radar, values, self._types_at(radar, lat, lon, times, values)
+
+    def _types_at(self, radar: RadarForecast, lat, lon, times, values) -> list[str] | None:
+        """rain/sleet/snow/hail per step at the point; None when snow and hail are unknown."""
+        try:
+            precip = self.precip_fields()
+        except Exception:
+            log.exception("Working out snow and hail failed")
+            return None
+        pixel = radar.grid.pixel(lat, lon)
+        if precip is None or pixel is None:
+            return None
+        row, col = pixel
+        wet_bulb = None if precip.wet_bulb is None else float(precip.wet_bulb[row, col])
+        out = []
+        for t, v in zip(times, values, strict=True):
+            hail = precip.hail_point(t, v, row, col) if precip.hail_dist is not None else False
+            out.append(NAMES[int(classify(wet_bulb, np.array(hail)))])
+        return out
 
     # --- Open-Meteo -------------------------------------------------------------------------
 
@@ -272,7 +384,7 @@ class ForecastService:
         now = self._clock()
         knmi = self._knmi_values(lat, lon)
         if knmi is not None and now - knmi[0].issued_at <= STALE_AFTER:
-            radar, values = knmi
+            radar, values, types = knmi
             body = build_body(
                 lat=lat,
                 lon=lon,
@@ -282,6 +394,7 @@ class ForecastService:
                 stale=False,
                 attribution=KNMI_ATTRIBUTION,
                 now=now,
+                types=types,
             )
             return Answer(body, self._max_age(now))
 
@@ -305,7 +418,7 @@ class ForecastService:
             self.last_open_meteo_error = f"{_iso(now)} {error}"
 
         if knmi is not None and now - knmi[0].issued_at <= TOO_OLD:
-            radar, values = knmi
+            radar, values, types = knmi
             body = build_body(
                 lat=lat,
                 lon=lon,
@@ -315,6 +428,7 @@ class ForecastService:
                 stale=True,
                 attribution=KNMI_ATTRIBUTION,
                 now=now,
+                types=types,
             )
             return Answer(body, 60)
         raise NoForecast("Neither KNMI nor Open-Meteo has a forecast right now")
