@@ -63,7 +63,22 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
   const [weatherFailed, setWeatherFailed] = useState(false);
   const [fetchedAt, setFetchedAt] = useState(0);
   const [now, setNow] = useState(Date.now());
-  const [mapOpen, setMapOpen] = useState(false);
+  // The full map is a step in the browser's history, so the back button (or gesture) closes it
+  // instead of leaving the page.
+  const [mapOpen, setMapOpen] = useState(() => history.state?.map === true);
+  useEffect(() => {
+    const onPop = () => setMapOpen(history.state?.map === true);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  const openMap = () => {
+    if (history.state?.map !== true) history.pushState({ map: true }, '');
+    setMapOpen(true);
+  };
+  const closeMap = () => {
+    if (history.state?.map === true) history.back();
+    else setMapOpen(false);
+  };
   // The moment picked on the graph (the radar card shows the same moment) and the colour legend.
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [legendOpen, setLegendOpen] = useState(false);
@@ -142,7 +157,7 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
       <header class="top">
         <span class="title">Geen regen aub</span>
         <PlacePicker place={place} onPick={pick} />
-        <button class="icon-button" onClick={() => setMapOpen(true)} aria-label="Radarkaart" title="Radarkaart">
+        <button class="icon-button" onClick={openMap} aria-label="Radarkaart" title="Radarkaart">
           <Glyph name="ic_map" />
         </button>
         <SettingsMenu onSignOut={() => signOut().then(onSignedOut)} />
@@ -185,7 +200,7 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
       <RadarPreview
         lat={place.lat}
         lon={place.lon}
-        onOpen={() => setMapOpen(true)}
+        onOpen={openMap}
         selectedTime={graph && selectedIndex !== null ? graph.startMs + selectedIndex * graph.stepMinutes * 60_000 : null}
       />
 
@@ -196,7 +211,7 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
       {sky && <WeatherFooter weather={sky} />}
 
       {mapOpen && (
-        <RadarFullMap lat={place.lat} lon={place.lon} graph={graph} onClose={() => setMapOpen(false)} onPick={pick} />
+        <RadarFullMap lat={place.lat} lon={place.lon} graph={graph} onClose={closeMap} onPick={pick} />
       )}
     </div>
   );

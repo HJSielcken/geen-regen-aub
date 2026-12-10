@@ -110,8 +110,18 @@ function useMap(container: { current: HTMLDivElement | null }, lat: number, lon:
       interactive,
       // The full map stays within the wind data's frame (MapArea): no zooming out past it, no panning off it.
       ...(interactive ? { maxBounds: mapBounds() as unknown as [number, number, number, number], renderWorldCopies: false } : {}),
-      attributionControl: interactive ? { compact: true } : false,
+      attributionControl: false,
     });
+    if (interactive) {
+      // The map's credits as a small "i" under the layer switch, folded until tapped (as in the app),
+      // so they no longer cover the card at the bottom.
+      m.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
+      m.once('idle', () => {
+        const credits = m.getContainer().querySelector('.maplibregl-ctrl-attrib');
+        credits?.classList.remove('maplibregl-compact-show');
+        credits?.removeAttribute('open');
+      });
+    }
     m.on('load', () => setLoaded(true));
     const element = document.createElement('div');
     element.className = 'place-dot';
