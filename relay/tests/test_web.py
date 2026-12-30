@@ -2,6 +2,7 @@ import json
 from datetime import timedelta
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
@@ -45,16 +46,22 @@ def test_wrong_password_is_refused_and_guessing_is_limited():
     assert c.post("/web/login", json={"password": "regenjas"}).status_code == 429
 
 
-def behind_the_proxy() -> TestClient:
+RELAY = Path(__file__).parent.parent
+# The published image (with the web page) comes from the one in the repository root.
+DOCKERFILES = {"root": RELAY.parent / "Dockerfile", "relay": RELAY / "Dockerfile"}
+
+
+def behind_the_proxy(dockerfile: Path) -> TestClient:
     """The app as the image starts it: with the trusted proxies of the Dockerfile, reached through a Docker gateway."""
-    dockerfile = (Path(__file__).parent.parent / "Dockerfile").read_text()
-    command = json.loads(next(line for line in dockerfile.splitlines() if line.startswith("CMD ")).removeprefix("CMD "))
+    lines = dockerfile.read_text().splitlines()
+    command = json.loads(next(line for line in lines if line.startswith("CMD ")).removeprefix("CMD "))
     trusted = command[command.index("--forwarded-allow-ips") + 1]
     return TestClient(ProxyHeadersMiddleware(client().app, trusted_hosts=trusted), client=("172.20.0.1", 50000))
 
 
-def test_a_made_up_address_does_not_give_more_guesses():
-    c = behind_the_proxy()
+@pytest.mark.parametrize("dockerfile", DOCKERFILES.values(), ids=DOCKERFILES.keys())
+def test_a_made_up_address_does_not_give_more_guesses(dockerfile):
+    c = behind_the_proxy(dockerfile)
 
     def sign_in(password: str, visitor: str, made_up: str):
         # The proxies in front add the address they saw after what the visitor sent.
