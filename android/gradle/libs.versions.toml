@@ -2,6 +2,8 @@
 agp = "9.5.3"
 kotlin = "2.5.0"
 compileSdk = "37"
+# Compose 1.13 needs Android 37.1 to compile against.
+compileSdkMinor = "1"
 minSdk = "26"
 targetSdk = "37"
 coreKtx = "1.20.0"
