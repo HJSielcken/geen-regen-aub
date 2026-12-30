@@ -89,6 +89,10 @@ Add a proxy host (needed from milestone 2, harmless now):
   network with the container), forward port `8093` (or `8080` when forwarding to `geenregen-relay` over a shared Docker network)
 - SSL tab: request a Let's Encrypt certificate, enable Force SSL and HTTP/2
 
+The relay believes the proxy's `X-Forwarded-For` only from private addresses (`--forwarded-allow-ips` in the
+[Dockerfile](Dockerfile)), because the limit on wrong passwords counts per visitor. A proxy with a public address must be
+added there.
+
 Then `curl https://geenregenaub.theharmen.org/healthz` should answer `{"status":"ok",...}`.
 
 ## The shared secret
