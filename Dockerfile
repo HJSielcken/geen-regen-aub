@@ -10,7 +10,9 @@ FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS jdk
 FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS web
 COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
 ENV JAVA_HOME=/opt/java/openjdk PATH=/opt/java/openjdk/bin:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-RUN corepack enable pnpm
+# Node 25 and newer no longer ship corepack, so it comes from npm; corepack then provides the pnpm
+# version that web/package.json names.
+RUN npm install -g corepack && corepack enable pnpm
 WORKDIR /src
 # What changes least comes first, so a change to the page doesn't redo the Kotlin build.
 COPY web/package.json web/pnpm-lock.yaml web/

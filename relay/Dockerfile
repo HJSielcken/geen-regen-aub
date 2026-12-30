@@ -19,4 +19,7 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=4)"
 
-CMD ["uvicorn", "geenregen_relay.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--forwarded-allow-ips", "*"]
+# X-Forwarded-For counts only when it comes from the reverse proxy (through Docker's gateway or the home network). uvicorn
+# then reads it from the right, where proxies add the address they saw. Never "*": that takes the first address, which the
+# visitor can make up, and the limit on wrong passwords counts per address.
+CMD ["uvicorn", "geenregen_relay.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--forwarded-allow-ips", "172.16.0.0/12,192.168.0.0/16"]
