@@ -10,13 +10,13 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "maplibre-gl": "^6.22.0",
+    "maplibre-gl": "^6.23.1",
     "preact": "^11.3.0"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   },
   "packageManager": "pnpm@10.34.9",
   "engines": {

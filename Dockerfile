@@ -6,8 +6,8 @@
 
 # The web page: the shared Kotlin compiled to JavaScript (Gradle, which needs a JDK), then Vite.
 # Its output is the same on every platform, so it is built once, on the build machine's own platform.
-FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk AS jdk
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS web
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS jdk
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS web
 COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
 ENV JAVA_HOME=/opt/java/openjdk PATH=/opt/java/openjdk/bin:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable pnpm
@@ -27,7 +27,7 @@ COPY web/public web/public
 COPY web/src web/src
 RUN cd web && pnpm build
 
-FROM python:3.14-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
