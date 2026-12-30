@@ -1,6 +1,9 @@
+import json
 from datetime import timedelta
+from pathlib import Path
 
 from fastapi.testclient import TestClient
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from geenregen_relay.app import create_app
 from geenregen_relay.config import Settings
@@ -40,6 +43,32 @@ def test_wrong_password_is_refused_and_guessing_is_limited():
     for _ in range(MAX_FAILURES):
         assert c.post("/web/login", json={"password": "nope"}).status_code == 401
     assert c.post("/web/login", json={"password": "regenjas"}).status_code == 429
+
+
+def behind_the_proxy() -> TestClient:
+    """The app as the image starts it: with the trusted proxies of the Dockerfile, reached through a Docker gateway."""
+    dockerfile = (Path(__file__).parent.parent / "Dockerfile").read_text()
+    command = json.loads(next(line for line in dockerfile.splitlines() if line.startswith("CMD ")).removeprefix("CMD "))
+    trusted = command[command.index("--forwarded-allow-ips") + 1]
+    return TestClient(ProxyHeadersMiddleware(client().app, trusted_hosts=trusted), client=("172.20.0.1", 50000))
+
+
+def test_a_made_up_address_does_not_give_more_guesses():
+    c = behind_the_proxy()
+
+    def sign_in(password: str, visitor: str, made_up: str):
+        # The proxies in front add the address they saw after what the visitor sent.
+        headers = {"X-Forwarded-For": f"{made_up}, {visitor}, {visitor}", "X-Forwarded-Proto": "https"}
+        return c.post("/web/login", json={"password": password}, headers=headers)
+
+    for n in range(MAX_FAILURES):
+        assert sign_in("nope", "198.51.100.7", f"203.0.113.{n}").status_code == 401
+    assert sign_in("regenjas", "198.51.100.7", "203.0.113.99").status_code == 429
+
+    # Someone else can still sign in, and the proxy is trusted about https too.
+    response = sign_in("regenjas", "198.51.100.8", "203.0.113.99")
+    assert response.status_code == 200
+    assert "secure" in response.headers["set-cookie"].lower()
 
 
 def test_a_forged_or_old_cookie_is_refused():
