@@ -1,31 +1,45 @@
-# Weekly pull requests that keep build tools, libraries and actions on their newest versions.
+# Every Monday one pull request that updates all libraries and build tools: the app (Gradle), the
+# web page (pnpm), the relay (pip) and the Docker base images. A new release is only picked up once
+# it is three days old. GitHub Actions versions are left alone.
+# .github/workflows/dependabot-merge.yml merges the pull request once CI passes and then publishes
+# the image and the debug APK.
 version: 2
+
+multi-ecosystem-groups:
+  weekly:
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Amsterdam
+    commit-message:
+      prefix: "Dependencies"
+
 updates:
   - package-ecosystem: gradle
     directory: /android
-    schedule:
-      interval: weekly
-    groups:
-      android:
-        patterns: ["*"]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
+    cooldown:
+      default-days: 3
 
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
-    groups:
-      actions:
-        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /web
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
+    cooldown:
+      default-days: 3
 
   - package-ecosystem: pip
     directory: /relay
-    schedule:
-      interval: weekly
-    groups:
-      relay:
-        patterns: ["*"]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
+    cooldown:
+      default-days: 3
 
   - package-ecosystem: docker
-    directory: /relay
-    schedule:
-      interval: weekly
+    directories: ["/", "/relay"]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
+    cooldown:
+      default-days: 3
