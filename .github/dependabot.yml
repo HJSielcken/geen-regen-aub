@@ -43,3 +43,8 @@ updates:
     multi-ecosystem-group: weekly
     cooldown:
       default-days: 3
+    # A new Python minor (3.15, ...) is a deliberate move: relay.yml tests on 3.14 and libraries
+    # such as h5py need wheels for it first. Patch releases still come in.
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
