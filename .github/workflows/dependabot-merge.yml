@@ -1,0 +1,81 @@
+name: Dependabot merge
+
+# Merges Dependabot's weekly pull request once every check on it has passed, then starts the Relay
+# and Android workflows on main. A merge made with the workflow's own token doesn't trigger push
+# workflows, so without that dispatch the image (ghcr.io/hjsielcken/geenregen-relay) and the
+# debug-latest APK would not be published.
+#
+# It runs after each CI workflow on the pull request finishes; the run that sees every check done
+# does the merge. If a check failed, the pull request stays open for a person to look at.
+on:
+  workflow_run:
+    workflows: [Android, Relay]
+    types: [completed]
+
+concurrency:
+  group: dependabot-merge-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+  checks: read
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - name: Find the pull request
+        run: |
+          pr=$(gh api "repos/$GH_REPO/pulls?state=open&per_page=100" \
+            --jq ".[] | select(.head.ref == \"$HEAD_BRANCH\" and .head.repo.full_name == \"$GH_REPO\" and .user.login == \"dependabot[bot]\") | .number" | head -n 1)
+          if [ -z "$pr" ]; then
+            echo "No open Dependabot pull request for $HEAD_BRANCH (already merged or closed)."
+            exit 0
+          fi
+          current=$(gh api "repos/$GH_REPO/pulls/$pr" --jq .head.sha)
+          if [ "$current" != "$HEAD_SHA" ]; then
+            echo "Pull request #$pr has moved on to $current; the run for that commit decides."
+            exit 0
+          fi
+          echo "PR=$pr" >> "$GITHUB_ENV"
+
+      - name: Check every check on the pull request
+        if: env.PR != ''
+        run: |
+          runs=$(gh api "repos/$GH_REPO/commits/$HEAD_SHA/check-runs?per_page=100" \
+            --jq '.check_runs[] | "\(.status) \(.conclusion // "-") \(.name)"')
+          echo "$runs"
+          if echo "$runs" | grep -qv '^completed '; then
+            echo "Some checks are still running; the workflow that finishes last merges."
+            exit 0
+          fi
+          if echo "$runs" | grep -Ev '^completed (success|skipped|neutral) ' | grep -q .; then
+            echo "::error::A check failed on #$PR, so it stays open."
+            exit 1
+          fi
+          echo "READY=true" >> "$GITHUB_ENV"
+
+      - name: Merge
+        if: env.READY == 'true'
+        run: |
+          gh api -X PUT "repos/$GH_REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$HEAD_SHA"
+          gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$HEAD_BRANCH" || true
+          echo "Merged #$PR." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the image and the debug APK
+        if: env.READY == 'true'
+        run: |
+          gh workflow run relay.yml --ref main
+          gh workflow run android.yml --ref main
