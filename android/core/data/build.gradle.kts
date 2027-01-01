@@ -20,14 +20,8 @@ fun relaySetting(key: String, env: String, default: String): String =
 
 android {
     namespace = "org.theharmen.geenregenaub.data"
-    compileSdk {
-        version = release(libs.versions.compileSdk.get().toInt()) {
-            minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
-        }
-    }
 
     defaultConfig {
-        minSdk = libs.versions.minSdk.get().toInt()
         val baseUrl = relaySetting("geenregen.relayUrl", "GEENREGEN_RELAY_URL", "https://geenregenaub.theharmen.org")
         val secret = relaySetting("geenregen.relaySecret", "GEENREGEN_RELAY_SECRET", "")
         buildConfigField("String", "RELAY_BASE_URL", "\"$baseUrl\"")
@@ -36,11 +30,6 @@ android {
 
     buildFeatures {
         buildConfig = true
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
     }
 }
 

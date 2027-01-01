@@ -14,3 +14,5 @@ select = ["E", "F", "I", "B", "UP"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+# One test process per CPU core (pytest-xdist); `pytest -n 0` runs them one by one, e.g. for a debugger.
+addopts = "-n auto"

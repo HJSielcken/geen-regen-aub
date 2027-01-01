@@ -1,4 +1,5 @@
 from datetime import timedelta
+from functools import cache
 
 import httpx
 import pytest
@@ -65,11 +66,16 @@ class FakeOpenMeteo(OpenMeteoClient):
         return [(ISSUED + timedelta(minutes=15 * i), self.rate) for i in range(-2, 12)]
 
 
+@cache
+def de_bilt_pixel() -> tuple[int, int]:
+    service = ForecastService(SETTINGS, knmi=FakeKnmi({"x": hdf5_bytes(grids(steps=1))}).client())
+    service.refresh()
+    return service.radar.grid.pixel(*DE_BILT)
+
+
 def radar_file(wet_steps: dict[int, int]) -> bytes:
     images = grids()
-    service = ForecastService(SETTINGS, knmi=FakeKnmi({"x": hdf5_bytes(images[:1])}).client())
-    service.refresh()
-    row, col = service.radar.grid.pixel(*DE_BILT)
+    row, col = de_bilt_pixel()
     for step, raw in wet_steps.items():
         images[step][1][row, col] = raw
     return hdf5_bytes(images)
