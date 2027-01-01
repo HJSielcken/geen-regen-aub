@@ -74,7 +74,7 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-        run: ./gradlew --stacktrace :app:assembleRelease
+        run: ./gradlew --stacktrace --no-configuration-cache :app:assembleRelease
 
       - name: Name the APK
         run: |
