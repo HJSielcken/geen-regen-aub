@@ -16,3 +16,5 @@ android/feature
 android/widget
 android/core/data
 android/core/ui
+# Tests are not in the image, so a change to one must not redo the Kotlin build.
+android/core/domain/src/*Test
