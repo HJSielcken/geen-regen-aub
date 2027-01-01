@@ -110,6 +110,7 @@ Error bodies are FastAPI's shape: `{"detail": ...}`. The app should key on the s
 | --- | --- | --- |
 | 401 | Missing or wrong `X-Geenregen-Key` | Configuration error; show a message, do not retry. |
 | 422 | `lat`/`lon` missing, not a number, or outside the box above | Show "outside the Netherlands". |
+| 429 | More than 300 requests in a minute from one address | Retry after at least 1 minute (`Retry-After`). |
 | 503 | Relay not configured, or neither KNMI nor Open-Meteo answered and nothing is cached | Retry later (back off, at least 1 minute). |
 | 5xx other | Relay bug or proxy trouble | Retry later. |
 

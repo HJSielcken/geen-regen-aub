@@ -16,4 +16,22 @@ services:
     ports:
       # 8093 on the server -> 8080 in the container. If Nginx Proxy Manager runs in
       # Docker on the same network, you can drop this and use http://geenregen-relay:8080.
-      - "8093:8080"
+      # RELAY_BIND in .env limits which address of the server listens, e.g. 127.0.0.1 or its LAN address.
+      - "${RELAY_BIND:-0.0.0.0}:8093:8080"
+    # The relay needs no special rights and writes no files. If it is ever broken into or flooded with
+    # requests, these keep the damage inside the container.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 256
+    cpus: 2
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

@@ -12,12 +12,13 @@ import math
 from contextlib import asynccontextmanager
 from datetime import UTC
 
-from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.middleware.gzip import GZipMiddleware
 
 from .config import Settings
 from .forecast import KNMI_ATTRIBUTION, ForecastService, NoForecast
 from .frames import RAIN_COLORS, THRESHOLDS, TYPE_COLORS
+from .limits import RequestLimits, VisitorAddress, client_key
 from .precip import NAMES
 from .web import COOKIE as WEB_COOKIE
 from .web import WebAuth, mount_web_app, web_router
@@ -54,6 +55,9 @@ def create_app(
     app.state.forecast = service
     # The JSON answers shrink to about a fifth; the app's HTTP client unpacks them transparently.
     app.add_middleware(GZipMiddleware, minimum_size=1000)
+    app.add_middleware(RequestLimits)
+    # Added last, so it runs first: the limits need the visitor's address.
+    app.add_middleware(VisitorAddress, trusted=settings.trusted_proxies)
 
     web_auth = WebAuth(settings)
     app.include_router(web_router(web_auth))
@@ -87,13 +91,15 @@ def create_app(
 
     @app.get("/v1/rain", dependencies=[Depends(require_secret)])
     def rain(
+        request: Request,
         response: Response,
         lat: float = Query(ge=NL_LAT[0], le=NL_LAT[1]),
         lon: float = Query(ge=NL_LON[0], le=NL_LON[1]),
     ) -> dict:
         """2-hour nowcast for a point. The response shape is documented in docs/api.md."""
         try:
-            answer = service.forecast(round_coord(lat), round_coord(lon))
+            client = client_key(request.client.host if request.client else None)
+            answer = service.forecast(round_coord(lat), round_coord(lon), client)
         except NoForecast as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
         response.headers["Cache-Control"] = f"max-age={answer.max_age}"

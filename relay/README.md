@@ -89,9 +89,19 @@ Add a proxy host (needed from milestone 2, harmless now):
   network with the container), forward port `8093` (or `8080` when forwarding to `geenregen-relay` over a shared Docker network)
 - SSL tab: request a Let's Encrypt certificate, enable Force SSL and HTTP/2
 
-The relay believes the proxy's `X-Forwarded-For` only from private addresses (`--forwarded-allow-ips` in both
-[Dockerfiles](../Dockerfile)), because the limit on wrong passwords counts per visitor. A proxy with a public address must
-be added there.
+The limits below count per visitor, so the relay needs the visitor's address. It reads it from the `X-Real-IP` header that
+Nginx Proxy Manager sends, and believes that only from private addresses (`TRUSTED_PROXIES` in `.env`). Behind Cloudflare,
+Nginx Proxy Manager must take the address from Cloudflare's header; by default it doesn't. Put this in the proxy host's
+Advanced tab, unless your custom Nginx configuration already has it:
+
+```nginx
+real_ip_header CF-Connecting-IP;
+```
+
+To check it, type a wrong password on the web page and look for your own address in
+`docker compose logs relay | grep "Wrong web password"`.
+
+Don't forward port 8093 on the router: that would go around Cloudflare, HTTPS and fail2ban.
 
 Then `curl https://geenregenaub.theharmen.org/healthz` should answer `{"status":"ok",...}`.
 
@@ -100,6 +110,22 @@ Then `curl https://geenregenaub.theharmen.org/healthz` should answer `{"status":
 The relay URL is public, so every `/v1` request must carry `X-Geenregen-Key: <RELAY_SHARED_SECRET>`.
 Give the app the same value at build time (see [android/README.md](../android/README.md)).
 Without a configured secret the relay refuses all `/v1` requests.
+
+## Limits
+
+The shared secret is in every copy of the app, so it doesn't keep strangers out. These limits do the rest
+(`geenregen_relay/limits.py`, `forecast.py` and `web.py`):
+
+| What | Limit | Answer |
+| --- | --- | --- |
+| Requests | 300 a minute per visitor (`/healthz` doesn't count) | 429 |
+| Size of a request | 16 KB | 413 |
+| Wrong passwords | 5 per 5 minutes per visitor | 429 |
+| Open-Meteo calls for the backup rain forecast | 60 an hour per visitor, 2,000 a day together | the old KNMI forecast, or 503 |
+
+A visitor is an IPv4 address or an IPv6 /64 network. `docker-compose.yaml` runs the container read-only, without Linux
+capabilities and with at most 1 GB of memory. It can still reach your home network; blocking that takes a firewall rule on
+the server.
 
 ## Error reports
 
