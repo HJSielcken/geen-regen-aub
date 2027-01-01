@@ -38,7 +38,7 @@ updates:
       default-days: 3
 
   - package-ecosystem: docker
-    directories: ["/", "/relay"]
+    directory: /
     patterns: ["*"]
     multi-ecosystem-group: weekly
     cooldown:

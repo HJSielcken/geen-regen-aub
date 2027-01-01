@@ -2,7 +2,6 @@
 # app shares the app's Kotlin (android/core/domain):
 #   docker build -t geenregen-relay .
 # relay/docker-compose.yaml does this for you with `docker compose up -d --build`.
-# relay/Dockerfile builds the relay alone, without the web app.
 
 # The web page: the shared Kotlin compiled to JavaScript (Gradle, which needs a JDK), then Vite.
 # Its output is the same on every platform, so it is built once, on the build machine's own platform.
