@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import time
-from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
@@ -18,6 +18,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .config import Settings
+from .limits import SlidingWindow, client_key
+
+log = logging.getLogger("geenregen_relay")
 
 COOKIE = "geenregen_web"
 COOKIE_DAYS = 90
@@ -36,7 +39,7 @@ class WebAuth:
         # The key depends on the password too, so a new password signs everyone out.
         self._key = hashlib.sha256(f"web\0{settings.shared_secret}\0{settings.web_password}".encode()).digest()
         self._clock = clock
-        self._failures: dict[str, deque[float]] = defaultdict(deque)
+        self._attempts = SlidingWindow(MAX_FAILURES, FAILURE_WINDOW_SECONDS, clock)
 
     @property
     def enabled(self) -> bool:
@@ -58,16 +61,13 @@ class WebAuth:
         return hmac.compare_digest(signature, self._sign(int(expires)))
 
     def check_password(self, client: str, password: str) -> bool:
-        now = self._clock()
-        failures = self._failures[client]
-        while failures and failures[0] < now - FAILURE_WINDOW_SECONDS:
-            failures.popleft()
-        if len(failures) >= MAX_FAILURES:
+        # Counted before the check, so that many guesses at the same moment don't slip through.
+        if not self._attempts.take(client):
             raise HTTPException(status_code=429, detail="Too many wrong passwords; try again in a few minutes")
         if hmac.compare_digest(password.encode(), self.password.encode()):
-            failures.clear()
+            self._attempts.clear(client)
             return True
-        failures.append(now)
+        log.warning("Wrong web password from %s", client)
         return False
 
 
@@ -86,7 +86,7 @@ def web_router(auth: WebAuth) -> APIRouter:
     @router.post("/login")
     def login(body: Login, request: Request, response: Response) -> dict:
         require_enabled()
-        client = request.client.host if request.client else "?"
+        client = client_key(request.client.host if request.client else None)
         if not auth.check_password(client, body.password):
             raise HTTPException(status_code=401, detail="Wrong password")
         response.set_cookie(

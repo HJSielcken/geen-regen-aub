@@ -1,10 +1,6 @@
-import json
 from datetime import timedelta
-from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
-from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from geenregen_relay.app import create_app
 from geenregen_relay.config import Settings
@@ -46,36 +42,39 @@ def test_wrong_password_is_refused_and_guessing_is_limited():
     assert c.post("/web/login", json={"password": "regenjas"}).status_code == 429
 
 
-RELAY = Path(__file__).parent.parent
-# The published image (with the web page) comes from the one in the repository root.
-DOCKERFILES = {"root": RELAY.parent / "Dockerfile", "relay": RELAY / "Dockerfile"}
+def sign_in(c: TestClient, password: str, headers: dict[str, str]):
+    return c.post("/web/login", json={"password": password}, headers=headers | {"X-Forwarded-Proto": "https"})
 
 
-def behind_the_proxy(dockerfile: Path) -> TestClient:
-    """The app as the image starts it: with the trusted proxies of the Dockerfile, reached through a Docker gateway."""
-    lines = dockerfile.read_text().splitlines()
-    command = json.loads(next(line for line in lines if line.startswith("CMD ")).removeprefix("CMD "))
-    trusted = command[command.index("--forwarded-allow-ips") + 1]
-    return TestClient(ProxyHeadersMiddleware(client().app, trusted_hosts=trusted), client=("172.20.0.1", 50000))
+def test_guesses_count_per_real_visitor_behind_the_proxy():
+    """Cloudflare's address in X-Forwarded-For is the same for many visitors; X-Real-IP tells them apart."""
+    c = TestClient(client().app, client=("172.20.0.1", 50000))
 
-
-@pytest.mark.parametrize("dockerfile", DOCKERFILES.values(), ids=DOCKERFILES.keys())
-def test_a_made_up_address_does_not_give_more_guesses(dockerfile):
-    c = behind_the_proxy(dockerfile)
-
-    def sign_in(password: str, visitor: str, made_up: str):
-        # The proxies in front add the address they saw after what the visitor sent.
-        headers = {"X-Forwarded-For": f"{made_up}, {visitor}, {visitor}", "X-Forwarded-Proto": "https"}
-        return c.post("/web/login", json={"password": password}, headers=headers)
+    def from_proxy(visitor: str, made_up: str):
+        return {"X-Real-IP": visitor, "X-Forwarded-For": f"{made_up}, {visitor}, 172.68.10.10"}
 
     for n in range(MAX_FAILURES):
-        assert sign_in("nope", "198.51.100.7", f"203.0.113.{n}").status_code == 401
-    assert sign_in("regenjas", "198.51.100.7", "203.0.113.99").status_code == 429
+        assert sign_in(c, "nope", from_proxy("198.51.100.7", f"203.0.113.{n}")).status_code == 401
+    assert sign_in(c, "regenjas", from_proxy("198.51.100.7", "203.0.113.99")).status_code == 429
 
     # Someone else can still sign in, and the proxy is trusted about https too.
-    response = sign_in("regenjas", "198.51.100.8", "203.0.113.99")
+    response = sign_in(c, "regenjas", from_proxy("198.51.100.8", "203.0.113.99"))
     assert response.status_code == 200
     assert "secure" in response.headers["set-cookie"].lower()
+
+
+def test_without_x_real_ip_a_made_up_forwarded_address_does_not_help():
+    c = TestClient(client().app, client=("172.20.0.1", 50000))
+    for n in range(MAX_FAILURES):
+        assert sign_in(c, "nope", {"X-Forwarded-For": f"203.0.113.{n}, 198.51.100.7"}).status_code == 401
+    assert sign_in(c, "regenjas", {"X-Forwarded-For": "203.0.113.99, 198.51.100.7"}).status_code == 429
+
+
+def test_a_visitor_who_skips_the_proxy_cannot_make_up_an_address():
+    c = TestClient(client().app, client=("198.51.100.7", 50000))
+    for n in range(MAX_FAILURES):
+        assert sign_in(c, "nope", {"X-Real-IP": f"203.0.113.{n}"}).status_code == 401
+    assert sign_in(c, "regenjas", {"X-Real-IP": "203.0.113.99"}).status_code == 429
 
 
 def test_a_forged_or_old_cookie_is_refused():

@@ -20,6 +20,7 @@ import numpy as np
 from .config import Settings
 from .frames import FrameRenderer
 from .knmi import KnmiClient, KnmiError
+from .limits import SlidingWindow
 from .openmeteo import ATTRIBUTION as OPEN_METEO_ATTRIBUTION
 from .openmeteo import OpenMeteoClient, OpenMeteoError, resample
 from .precip import (
@@ -49,6 +50,10 @@ STALE_AFTER = timedelta(minutes=20)
 TOO_OLD = timedelta(hours=2)
 OPEN_METEO_TTL = timedelta(minutes=5)
 OPEN_METEO_CACHE_SIZE = 2048
+# Open-Meteo allows 10,000 free calls a day and the wind map takes up to about 7,000 (wind.py).
+OPEN_METEO_CALLS_PER_DAY = 2000
+# So that one visitor can't use up the calls of everyone.
+OPEN_METEO_CALLS_PER_CLIENT_PER_HOUR = 60
 # How far back the radar map shows observed rain.
 MAP_HISTORY = timedelta(hours=1)
 # Extra KNMI datasets for what falls (see precip.py): hail probability and station observations.
@@ -155,6 +160,8 @@ class ForecastService:
         self._lock = threading.Lock()
         self._om_cache: OrderedDict[tuple[float, float], tuple[datetime, list[tuple[datetime, float]]]] = OrderedDict()
         self._om_lock = threading.Lock()
+        self._om_day = SlidingWindow(OPEN_METEO_CALLS_PER_DAY, 86400)
+        self._om_client = SlidingWindow(OPEN_METEO_CALLS_PER_CLIENT_PER_HOUR, 3600)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         # Radar map: the current forecast's frames, plus the observed (+0) frame of each earlier file.
@@ -357,13 +364,17 @@ class ForecastService:
 
     # --- Open-Meteo -------------------------------------------------------------------------
 
-    def _open_meteo_slots(self, lat: float, lon: float, now: datetime) -> list[tuple[datetime, float]]:
+    def _open_meteo_slots(self, lat: float, lon: float, now: datetime, client: str) -> list[tuple[datetime, float]]:
         key = (lat, lon)
         with self._om_lock:
             hit = self._om_cache.get(key)
             if hit and now - hit[0] < OPEN_METEO_TTL:
                 self._om_cache.move_to_end(key)
                 return hit[1]
+        if not self._om_client.take(client):
+            raise OpenMeteoError("Too many places asked by one visitor")
+        if not self._om_day.take("all"):
+            raise OpenMeteoError("The relay's own daily limit for Open-Meteo is reached")
         slots = self._open_meteo.slots(lat, lon)
         with self._om_lock:
             self._om_cache[key] = (now, slots)
@@ -380,7 +391,8 @@ class ForecastService:
         next_file = self._radar_fetched_at + INTERVAL
         return int(min(300, max(30, (next_file - now).total_seconds())))
 
-    def forecast(self, lat: float, lon: float) -> Answer:
+    def forecast(self, lat: float, lon: float, client: str = "?") -> Answer:
+        """`client` is who asks (limits.client_key), for the limit on Open-Meteo calls."""
         now = self._clock()
         knmi = self._knmi_values(lat, lon)
         if knmi is not None and now - knmi[0].issued_at <= STALE_AFTER:
@@ -399,7 +411,7 @@ class ForecastService:
             return Answer(body, self._max_age(now))
 
         try:
-            slots = self._open_meteo_slots(lat, lon, now)
+            slots = self._open_meteo_slots(lat, lon, now, client)
             issued = _floor5(now)
             values = resample(slots, [issued + i * INTERVAL for i in range(STEPS)])
             body = build_body(
