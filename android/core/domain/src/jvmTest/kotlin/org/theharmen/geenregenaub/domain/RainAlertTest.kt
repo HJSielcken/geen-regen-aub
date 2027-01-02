@@ -37,6 +37,8 @@ class RainAlertTest {
         assertEquals(20L, decision.minutesUntil)
         assertEquals(issued.plus(Duration.ofMinutes(20)), decision.rememberedStart)
         assertEquals("Regen over 20 minuten", AlertText.title(decision.minutesUntil))
+        assertEquals("Sneeuw over 20 minuten", AlertText.title(20, PrecipType.SNOW))
+        assertEquals("Er valt zo hagel", AlertText.title(1, PrecipType.HAIL))
         assertEquals("Lichte regen vanaf 14:20", AlertText.body(decision.rain, zone))
     }
 

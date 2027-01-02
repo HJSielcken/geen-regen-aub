@@ -23,10 +23,11 @@ const mm = (v: number) => (v < 1 ? String(v).replace('.', ',') : String(v));
  * The colour legend, laid exactly over the graph (readout, drawing and time axis), as the app's
  * LegendOverlay: per type the radar map's eight classes, light to heavy. A click closes it.
  */
-export function LegendOverlay({ onClose }: { onClose: () => void }) {
+export function LegendOverlay({ onClose, note }: { onClose: () => void; /** A line above the colours. */ note?: string }) {
   const starts = THRESHOLDS.filter((_, i) => i % 2 === 0);
   return (
     <div class="legend-overlay" role="dialog" aria-label="Kleuren" onClick={onClose}>
+      {note && <p class="legend-note">{note}</p>}
       {TYPES.map((type) => (
         <div class="legend-row">
           <span>{PRECIP_DUTCH[type]}</span>

@@ -1,4 +1,4 @@
-import { rainSummary } from 'bridge';
+import { HourlyWeather, homeAnswer } from 'bridge';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   type AirQuality,
@@ -17,6 +17,7 @@ import { clock } from './format';
 import { Glyph } from './icons';
 import { LegendMark } from './Legend';
 import { Login } from './Login';
+import { OutlookGraph } from './OutlookGraph';
 import { PlacePicker } from './PlacePicker';
 import { RadarFullMap, RadarPreview } from './RadarMap';
 import { RainGraph } from './RainGraph';
@@ -133,21 +134,24 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
     return () => clearInterval(timer);
   }, []);
 
-  const summary = forecast
-    ? rainSummary(
+  const answer = forecast
+    ? homeAnswer(
         Date.parse(forecast.issued_at),
         forecast.interval_minutes,
         forecast.series.map((s) => s.mm_per_hour),
+        forecast.series.map((s) => s.type ?? null),
         forecast.source === 'knmi',
         now,
+        sky && hourlyWeather(sky),
         clock,
+        (ms) => new Date(ms).getHours(),
       )
     : null;
-  // The types of the steps still ahead, aligned with summary.values.
-  const types = forecast && summary ? forecast.series.slice(forecast.series.length - summary.values.length).map((s) => s.type) : [];
+  // The types of the steps still ahead, aligned with answer.values.
+  const types = forecast && answer ? forecast.series.slice(forecast.series.length - answer.values.length).map((s) => s.type) : [];
   const graph =
-    summary && forecast
-      ? { startMs: summary.startMs, values: summary.values, types, stepMinutes: forecast.interval_minutes }
+    answer && forecast && answer.values.length > 0
+      ? { startMs: answer.startMs, values: answer.values, types, stepMinutes: forecast.interval_minutes }
       : null;
   const age = Math.floor((now - fetchedAt) / 60_000);
   const updated = age >= 30 ? `Bijgewerkt ${age} min geleden` : `Bijgewerkt ${clock(fetchedAt)}`;
@@ -167,34 +171,67 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
         <section class="verdict">
           <h1 class="headline">{rainError}</h1>
         </section>
-      ) : summary && graph ? (
+      ) : answer ? (
         <>
           <section class="verdict" aria-live="polite">
-            <h1 class={`headline ${summary.isRain ? 'wet' : ''}`}>{summary.headline}</h1>
-            <p class="detail">{summary.detail}</p>
+            <h1 class={`headline ${answer.isRain ? 'wet' : ''}`}>{answer.headline}</h1>
+            <p class="detail">{answer.detail}</p>
+            {answer.advice && (
+              <Advice
+                text={answer.advice}
+                spoken={answer.adviceSpoken ?? answer.advice}
+                dry={answer.adviceIsDry}
+                roomy={answer.isAllDry}
+                step={answer.adviceStep ?? null}
+                selected={selectedIndex}
+                onSelect={setSelectedIndex}
+              />
+            )}
           </section>
           {forecast!.stale && <p class="notice">De radar loopt achter: dit is de laatst bekende verwachting.</p>}
-          <section class="card graph-card">
-            <div class="graph-head">
-              <h2>
-                Komende 2 uur
-                <LegendMark onClick={() => setLegendOpen(!legendOpen)} />
-              </h2>
-              <span class="muted small">{updated}</span>
-            </div>
-            <RainGraph
-              {...graph}
-              selected={selectedIndex}
-              onSelect={setSelectedIndex}
-              legendOpen={legendOpen}
-              onLegendOpen={setLegendOpen}
-            />
-          </section>
+          {graph && (
+            <section class="card graph-card">
+              <div class="graph-head">
+                <h2>
+                  {answer.outlook ? 'Komende 12 uur' : 'Komende 2 uur'}
+                  <LegendMark onClick={() => setLegendOpen(!legendOpen)} />
+                </h2>
+                <span class="muted small">{updated}</span>
+              </div>
+              {answer.outlook ? (
+                <div class="fade-in" key="outlook">
+                  <OutlookGraph
+                    bars={answer.outlook}
+                    dryHours={answer.dryHours}
+                    summary={answer.advice ?? ''}
+                    legendOpen={legendOpen}
+                    onLegendOpen={setLegendOpen}
+                  />
+                </div>
+              ) : (
+                <RainGraph
+                  key="rain"
+                  {...graph}
+                  gaps={answer.gaps}
+                  selected={selectedIndex}
+                  onSelect={setSelectedIndex}
+                  legendOpen={legendOpen}
+                  onLegendOpen={setLegendOpen}
+                />
+              )}
+            </section>
+          )}
         </>
       ) : (
-        <p class="loading-line">
-          <span class="spinner" aria-hidden="true" /> Regenradar ophalen…
-        </p>
+        // As high as the answer that comes, so nothing jumps.
+        <>
+          <section class="verdict verdict-loading" />
+          <section class="card graph-card graph-loading">
+            <p class="loading-line">
+              <span class="spinner" aria-hidden="true" /> Regenradar ophalen…
+            </p>
+          </section>
+        </>
       )}
 
       <RadarPreview
@@ -214,6 +251,53 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
         <RadarFullMap lat={place.lat} lon={place.lon} graph={graph} onClose={closeMap} onPick={pick} />
       )}
     </div>
+  );
+}
+
+/** The weather forecast as the shared Kotlin reads it, for the advice. */
+const hourlyWeather = ({ hourly: h, fetchedAt }: Weather) =>
+  new HourlyWeather(
+    fetchedAt,
+    h.time,
+    h.precipitation_probability,
+    h.precipitation,
+    h.weather_code,
+    h.temperature_2m,
+    h.wind_speed_10m,
+    h.is_day,
+  );
+
+interface AdviceProps {
+  text: string;
+  spoken: string;
+  dry: boolean;
+  /** Keeps room for two lines: the sentence changes when the weather comes in. */
+  roomy: boolean;
+  /** The step of the 2-hour graph it is about, or null when there is nothing to point at. */
+  step: number | null;
+  selected: number | null;
+  onSelect: (index: number | null) => void;
+}
+
+/** When to go: the dry gap in one sentence, as the app's AdviceBlock. A tap shows the gap on the graph and the radar. */
+function Advice({ text, spoken, dry, roomy, step, selected, onSelect }: AdviceProps) {
+  const look = `advice ${dry ? 'dry' : ''} ${roomy ? 'roomy' : ''}`;
+  const words = (
+    <>
+      <span aria-hidden="true">{text}</span>
+      <span class="sr-only">{spoken}</span>
+    </>
+  );
+  if (step === null) return <p class={look}>{words}</p>;
+  const pressed = selected === step;
+  return (
+    <button class={look} aria-pressed={pressed} title="Toon in de grafiek" onClick={() => onSelect(pressed ? null : step)}>
+      {words}
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M10 1v5M10 14v5" stroke-linecap="round" />
+        <circle cx="10" cy="10" r="3.5" />
+      </svg>
+    </button>
   );
 }
 

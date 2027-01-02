@@ -92,3 +92,7 @@ interface PlaceRepository {
 /** True when both are the same point on the map, whatever they are called. */
 fun Place.isSameSpot(other: Place): Boolean =
     kotlin.math.abs(lat - other.lat) < 1e-5 && kotlin.math.abs(lon - other.lon) < 1e-5
+
+/** True within a few kilometres: one place's forecast still holds at the other (a location fix jitters). */
+fun Place.isNear(other: Place): Boolean =
+    kotlin.math.abs(lat - other.lat) < 0.05 && kotlin.math.abs(lon - other.lon) < 0.05

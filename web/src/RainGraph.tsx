@@ -8,6 +8,8 @@ import { LegendMark, LegendOverlay } from './Legend';
 const LIGHT = 0.1;
 const MODERATE = 2.5;
 const HEAVY = 10;
+/** "droog" at 12 px and a little air; a narrower gap goes without its label. */
+export const GAP_LABEL_WIDTH = 36;
 
 interface Props {
   startMs: number;
@@ -24,10 +26,12 @@ interface Props {
   /** Pass both to open the colour legend from outside (the heading's "i"); else the graph keeps its own. */
   legendOpen?: boolean;
   onLegendOpen?: (open: boolean) => void;
+  /** Dry gaps to shade, as the advice names them: first and last dry step of each, flattened. */
+  gaps?: number[];
 }
 
 /** Keeps track of an element's width in px. */
-function useWidth() {
+export function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -46,7 +50,7 @@ function useWidth() {
  * hail in its own colours. Tap or slide along it to read a moment; tap the same moment again to let go.
  */
 export function RainGraph(props: Props) {
-  const { startMs, values, types, stepMinutes, height = 180, legendMark, selected, onSelect } = props;
+  const { startMs, values, types, stepMinutes, height = 180, legendMark, selected, onSelect, gaps = [] } = props;
   const [own, setOwn] = useState<number | null>(null);
   const [ownLegend, setOwnLegend] = useState(false);
   const legendOpen = props.onLegendOpen ? !!props.legendOpen : ownLegend;
@@ -67,7 +71,10 @@ export function RainGraph(props: Props) {
   const xs = values.map((_, i) => i * step);
   // Below drizzle counts as dry and sits on the baseline; the steps are softened as in the app.
   const soft = soften(values.map((v) => (v < LIGHT ? 0 : H - yOf(v))));
-  const ys = soft.map((h) => H - h);
+  // A shaded gap is dry to its edges: the softening would let the showers run into it.
+  const bands: { first: number; last: number }[] = [];
+  for (let k = 0; k + 1 < gaps.length; k += 2) if (gaps[k + 1] < n) bands.push({ first: gaps[k], last: gaps[k + 1] });
+  const ys = soft.map((h, i) => (bands.some((b) => i >= b.first && i <= b.last) ? H : H - h));
   const wet = ys.some((y) => y < H);
   const line = n > 0 ? smoothPath(xs, ys) : '';
   const area = `${line} L${xs[n - 1] ?? 0} ${H} L0 ${H} Z`;
@@ -155,6 +162,9 @@ export function RainGraph(props: Props) {
                 );
               })}
             </defs>
+            {bands.map((b) => (
+              <rect class="gap" x={xs[b.first]} y="0" width={(xs[b.last + 1] ?? W) - xs[b.first]} height={H} />
+            ))}
             {[MODERATE, HEAVY].map((band) => (
               <line class="guide" x1="0" x2={W} y1={bandY(band)} y2={bandY(band)} />
             ))}
@@ -172,6 +182,21 @@ export function RainGraph(props: Props) {
                   />
                 </g>
               ))}
+            <line class="baseline" x1="0" x2={W} y1={H} y2={H} />
+            {bands.map((b) => {
+              const left = xs[b.first];
+              const right = xs[b.last + 1] ?? W;
+              return (
+                <>
+                  <line class="gap-line" x1={left} x2={right} y1={H - 2} y2={H - 2} />
+                  {right - left >= GAP_LABEL_WIDTH && (
+                    <text class="gap-label" x={(left + right) / 2} y={bandY(HEAVY) + 18} text-anchor="middle">
+                      droog
+                    </text>
+                  )}
+                </>
+              );
+            })}
             {sel !== null && sel >= 0 && sel < n && (
               <g class="marker">
                 <line x1={xs[sel]} x2={xs[sel]} y1="0" y2={H} />
@@ -179,7 +204,6 @@ export function RainGraph(props: Props) {
                 <circle class="hole" cx={xs[sel]} cy={ys[sel]} r="2.5" />
               </g>
             )}
-            <line class="baseline" x1="0" x2={W} y1={H} y2={H} />
           </svg>
         </div>
         <div class="bands" style={{ height: `${H}px` }} aria-hidden="true">
@@ -190,7 +214,7 @@ export function RainGraph(props: Props) {
       </div>
       <div class="graph-axis">
         {marks.map((i, k) => (
-          <span class={k === 0 ? 'start' : k === marks.length - 1 ? 'end' : ''}>
+          <span class={k === 0 ? 'start' : k === marks.length - 1 ? 'end' : ''} style={{ left: `${(i / Math.max(1, n - 1)) * 100}%` }}>
             {k === 0 ? 'Nu' : clock(startMs + i * stepMinutes * 60_000)}
           </span>
         ))}

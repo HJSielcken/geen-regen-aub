@@ -118,7 +118,12 @@ private fun InfoMark(size: Dp, color: Color) {
  * light to heavy, with the intensities where they start. A tap anywhere closes it.
  */
 @Composable
-fun LegendOverlay(onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun LegendOverlay(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** A line above the colours. */
+    note: String? = null,
+) {
     val label = MaterialTheme.colorScheme.onSurfaceVariant
     // No background of its own: it sits on the card where the graph was, so the card just turns
     // from graph to legend.
@@ -127,6 +132,7 @@ fun LegendOverlay(onClose: () -> Unit, modifier: Modifier = Modifier) {
             Modifier.fillMaxSize().padding(vertical = 2.dp),
             verticalArrangement = Arrangement.SpaceEvenly,
         ) {
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = label)
             for (type in PrecipType.entries) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(type.dutch, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(LABEL_WIDTH))

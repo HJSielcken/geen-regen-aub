@@ -1,12 +1,13 @@
 package org.theharmen.geenregenaub.home
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,18 +26,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.theharmen.geenregenaub.domain.Intensity
@@ -43,12 +53,15 @@ import org.theharmen.geenregenaub.domain.PrecipType
 import org.theharmen.geenregenaub.domain.RainForecast
 import org.theharmen.geenregenaub.domain.SmoothCurve
 import org.theharmen.geenregenaub.domain.atZone
+import org.theharmen.geenregenaub.ui.theme.DryColors
 import org.theharmen.geenregenaub.ui.theme.PrecipPalette
+import org.theharmen.geenregenaub.ui.theme.dryColors
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -76,6 +89,8 @@ fun RainGraph(
     showLegendMark: Boolean = false,
     /** Whether the colour legend covers the graph; pass one to open it from outside (a heading's "i"). */
     legendOpen: MutableState<Boolean>? = null,
+    /** Dry gaps to shade, as the advice names them: the dry steps of each. */
+    gaps: List<IntRange> = emptyList(),
 ) {
     val legend = legendOpen ?: remember { mutableStateOf(false) }
     var ownSelection by remember(forecast) { mutableStateOf<Int?>(null) }
@@ -93,6 +108,10 @@ fun RainGraph(
     val selectedColor = MaterialTheme.colorScheme.primary
     val emptyText = MaterialTheme.colorScheme.onSurfaceVariant
     val surface = MaterialTheme.colorScheme.surfaceContainerLow
+    val dry = dryColors()
+    val gapLabel = rememberGapLabel(dry)
+    val bandAlpha = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { bandAlpha.animateTo(1f, tween(FADE_MS)) }
 
     Box(modifier) {
         // With the legend open, the graph steps aside (keeping its size) and the legend takes its place.
@@ -162,6 +181,12 @@ fun RainGraph(
                 ) {
                     fun yOf(v: Double) = size.height * (1f - (ln(1 + v) / ln(1 + scaleTop)).toFloat().coerceIn(0f, 1f))
 
+                    val step = if (values.size > 1) size.width / (values.size - 1) else size.width
+                    val xs = FloatArray(values.size) { it * step }
+                    // From the first dry step up to the first wet one, or the graph's edge.
+                    val bands = gaps.filter { it.last < values.size }.map { xs[it.first]..(xs.getOrNull(it.last + 1) ?: size.width) }
+                    for (band in bands) drawDryBand(band, dry, bandAlpha.value)
+
                     for (band in Intensity.entries.drop(1)) {
                         val y = yOf(band.minMmPerHour)
                         drawLine(
@@ -173,8 +198,6 @@ fun RainGraph(
                         )
                     }
 
-                    val step = if (values.size > 1) size.width / (values.size - 1) else size.width
-                    val xs = FloatArray(values.size) { it * step }
                     // Below the drizzle threshold counts as dry, so dry spells sit flat on the baseline;
                     // the steps are softened so a shower fades in and out instead of jumping.
                     val heights = FloatArray(values.size) { i ->
@@ -182,7 +205,8 @@ fun RainGraph(
                         if (v < Intensity.LIGHT.minMmPerHour) 0f else size.height - yOf(v)
                     }
                     val soft = SmoothCurve.soften(heights)
-                    val ys = FloatArray(values.size) { i -> size.height - soft[i] }
+                    // A shaded gap is dry to its edges: the softening would let the showers run into it.
+                    val ys = FloatArray(values.size) { i -> if (gaps.any { i in it }) size.height else size.height - soft[i] }
                     if (values.isNotEmpty() && ys.any { it < size.height }) {
                         val line = Path().apply {
                             moveTo(xs[0], ys[0])
@@ -217,13 +241,17 @@ fun RainGraph(
                             }
                         }
                     }
+                    drawLine(baseline, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+                    for (band in bands) {
+                        drawDryLine(band, dry, bandAlpha.value)
+                        drawGapLabel(gapLabel, band, top = yOf(Intensity.HEAVY.minMmPerHour) + GAP_LABEL_BELOW.toPx())
+                    }
                     selected?.takeIf { it in values.indices }?.let { i ->
                         val x = xs[i]
                         drawLine(selectedColor.copy(alpha = 0.5f), Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
                         drawCircle(selectedColor, radius = 5.dp.toPx(), center = Offset(x, ys[i]))
                         drawCircle(surface, radius = 2.5.dp.toPx(), center = Offset(x, ys[i]))
                     }
-                    drawLine(baseline, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
                 }
                 BandLabels(scaleTop, emptyText, graphHeight)
             }
@@ -262,23 +290,70 @@ private fun BoxScope.BandLabels(scaleTop: Double, color: Color, graphHeight: Dp)
 @Composable
 private fun TimeAxis(forecast: RainForecast, zone: ZoneId) {
     val steps = forecast.intensities.size
-    Row(Modifier.fillMaxWidth()) {
-        val marks = listOf(0, steps / 4, steps / 2, steps * 3 / 4, steps - 1)
-        marks.forEachIndexed { n, index ->
-            Text(
-                text = if (n == 0) "Nu" else clock.format(forecast.timeOf(index).atZone(zone)),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = when (n) {
-                    0 -> TextAlign.Start
-                    marks.lastIndex -> TextAlign.End
-                    else -> TextAlign.Center
-                },
-                modifier = Modifier.weight(1f),
-            )
+    val marks = listOf(0, steps / 4, steps / 2, steps * 3 / 4, steps - 1)
+    AxisLabels(
+        marks.mapIndexed { n, index ->
+            val text = if (n == 0) "Nu" else clock.format(forecast.timeOf(index).atZone(zone))
+            index.toFloat() / (steps - 1).coerceAtLeast(1) to text
+        },
+    )
+}
+
+/** Labels under a graph, each centred at its fraction of the width; the outer ones stay inside. */
+@Composable
+internal fun AxisLabels(labels: List<Pair<Float, String>>) {
+    Layout(
+        content = {
+            for ((_, text) in labels) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(Constraints()) }
+        layout(constraints.maxWidth, placeables.maxOfOrNull { it.height } ?: 0) {
+            placeables.forEachIndexed { i, label ->
+                val x = (labels[i].first * constraints.maxWidth - label.width / 2f).roundToInt()
+                label.place(x.coerceIn(0, (constraints.maxWidth - label.width).coerceAtLeast(0)), 0)
+            }
         }
     }
 }
+
+/** "droog", measured once for the graphs that shade a dry stretch. */
+@Composable
+internal fun rememberGapLabel(dry: DryColors): TextLayoutResult {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelMedium.copy(color = dry.onContainer, fontWeight = FontWeight.SemiBold)
+    return remember(measurer, style) { measurer.measure("droog", style) }
+}
+
+internal fun DrawScope.drawDryBand(band: ClosedFloatingPointRange<Float>, dry: DryColors, alpha: Float = 1f) {
+    drawRect(dry.container, Offset(band.start, 0f), Size(band.endInclusive - band.start, size.height), alpha = alpha)
+}
+
+internal fun DrawScope.drawDryLine(band: ClosedFloatingPointRange<Float>, dry: DryColors, alpha: Float = 1f) {
+    val height = 4.dp.toPx()
+    drawRect(dry.line, Offset(band.start, size.height - height), Size(band.endInclusive - band.start, height), alpha = alpha)
+}
+
+/** The label in the middle of its band; left out where the band is too narrow for it. */
+internal fun DrawScope.drawGapLabel(label: TextLayoutResult, band: ClosedFloatingPointRange<Float>, top: Float) {
+    val width = band.endInclusive - band.start
+    if (width < label.size.width + 4.dp.toPx()) return
+    drawText(label, topLeft = Offset(band.start + (width - label.size.width) / 2, top))
+}
+
+internal const val FADE_MS = 200
+
+/** From the heavy line to the top of "droog", clear of "zwaar" above it. */
+private val GAP_LABEL_BELOW = 6.dp
 
 private const val SCALE_MIN_TOP = 20.0
 

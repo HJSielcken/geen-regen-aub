@@ -1,0 +1,157 @@
+package org.theharmen.geenregenaub.domain
+
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+/**
+ * When to go outside: "het droge gaatje", the dry gap between the showers. One sentence under the
+ * verdict, and the gaps it names for the graph to shade.
+ */
+data class OutsideAdvice(
+    /** "Ga nu: nog 40 min droog." */
+    val text: String,
+    /** Good news (a gap, a dry day) is shown in the colour of dry; the rest is plain. */
+    val isDry: Boolean,
+    /** The gaps [text] names, as steps of the remaining forecast. */
+    val gaps: List<IntRange> = emptyList(),
+    /** The step to show on the graph when the advice is tapped; null when it names no gap. */
+    val step: Int? = null,
+    /** How a screen reader says it, where that differs from [text]. */
+    val spoken: String = text,
+) {
+    companion object {
+        /** Shorter than this is no gap: three steps of five minutes. */
+        private val MIN_GAP = 15.minutes
+
+        /** With less forecast left than this there is nothing useful to advise. */
+        private val MIN_WINDOW = 30.minutes
+
+        /** Further ahead a nowcast is no longer good to the minute. */
+        private val EXACT_WITHIN = 1.hours
+        private const val DRIZZLE_BELOW = 1.0
+
+        /**
+         * The advice for a forecast with rain in it; null when it is all dry (see [RainOutlook]) or
+         * too short. [remaining] starts at the step that holds [now]. [weather] only decides whether
+         * drizzle is worth braving; empty when unknown.
+         */
+        fun of(remaining: RainForecast, now: Instant, weather: List<WeatherHour>, clock: (Instant) -> String): OutsideAdvice? {
+            val dry = remaining.intensities.map { it < DEFAULT_THRESHOLD_MM_PER_HOUR }
+            if (dry.all { it } || remaining.step * dry.size < MIN_WINDOW) return null
+            val exact = remaining.source == ForecastSource.KNMI
+            fun isExact(at: Instant) = exact && at - now <= EXACT_WITHIN
+            fun at(time: Instant) = if (isExact(time)) clock(time) else "rond ${clock(time)}"
+
+            val gaps = gaps(dry, remaining.step)
+            val current = gaps.firstOrNull()?.takeIf { it.first == 0 }
+            val later = gaps.firstOrNull { it.first > 0 }
+
+            val firstWet = dry.indexOf(false)
+            val spell = firstWet until (dry.drop(firstWet).indexOf(true).takeIf { it >= 0 }?.plus(firstWet) ?: dry.size)
+            val hail = spell.firstOrNull { remaining.typeAt(it) == PrecipType.HAIL }
+
+            if (current != null) {
+                val rainAt = remaining.timeOf(current.last + 1)
+                val left = Headline.minutesUntil(now, rainAt)
+                val long = rainAt - now > EXACT_WITHIN
+                val howLong = when {
+                    !exact -> "nog even"
+                    long -> "nog ruim een uur"
+                    else -> "nog $left min"
+                }
+                return when {
+                    hail != null -> OutsideAdvice(
+                        "${howLong.replaceFirstChar { it.uppercaseChar() }} droog, daarna hagel.",
+                        isDry = true,
+                        gaps = listOf(current),
+                        step = current.last,
+                    )
+                    later != null && !long -> OutsideAdvice(
+                        "Ga nu, of wacht tot ${at(remaining.timeOf(later.first))}.",
+                        isDry = true,
+                        gaps = listOf(current, later),
+                        step = later.first,
+                    )
+                    else -> OutsideAdvice("Ga nu: $howLong droog.", isDry = true, gaps = listOf(current), step = current.last)
+                }
+            }
+            if (hail != null && hail > 0) {
+                return OutsideAdvice("Hagel rond ${clock(remaining.timeOf(hail))}. Blijf even binnen.", isDry = false)
+            }
+            if (later != null) {
+                val start = remaining.timeOf(later.first)
+                val from = clock(start)
+                if (later.last == dry.lastIndex) {
+                    val text = if (isExact(start)) "Wacht even: vanaf $from droog." else "Wacht even: rond $from wordt het droog."
+                    return OutsideAdvice(text, isDry = true, gaps = listOf(later), step = later.first)
+                }
+                val end = remaining.timeOf(later.last + 1)
+                val text: String
+                val spoken: String
+                if (isExact(start)) {
+                    text = "Droog gaatje: $from – ${clock(end)}"
+                    spoken = "Droog gaatje van $from tot ${clock(end)}"
+                } else {
+                    text = "Droog gaatje rond $from, zo'n ${(end - start).inWholeMinutes} min."
+                    spoken = text
+                }
+                return OutsideAdvice(text, isDry = true, gaps = listOf(later), step = later.first, spoken = spoken)
+            }
+            return OutsideAdvice(withoutGap(remaining, now, weather, clock), isDry = false)
+        }
+
+        private fun withoutGap(f: RainForecast, now: Instant, weather: List<WeatherHour>, clock: (Instant) -> String): String {
+            val types = f.typesFalling()
+            if (f.intensities.max() < DRIZZLE_BELOW && types.size == 1) {
+                val rains = f.intensities.first() >= DEFAULT_THRESHOLD_MM_PER_HOUR
+                when (types.single()) {
+                    PrecipType.RAIN -> {
+                        val drizzle = if (rains) "Het blijft miezeren." else "Het gaat miezeren."
+                        return if (isHarmless(now, weather)) "$drizzle Jas aan en gaan." else drizzle
+                    }
+                    PrecipType.SNOW -> return if (rains) "Het blijft licht sneeuwen." else "Het gaat licht sneeuwen."
+                    PrecipType.SLEET, PrecipType.HAIL -> Unit
+                }
+            }
+            // The driest quarter of an hour, when it is clearly better than right now.
+            val quarters = f.intensities.windowed(3) { it.average() }
+            val best = quarters.indices.minBy { quarters[it] }
+            return if (best > 0 && quarters[best] <= quarters.first() / 2) {
+                "Geen droog gaatje. Minst nat rond ${clock(f.timeOf(best + 1))}."
+            } else {
+                "Voorlopig geen droog gaatje."
+            }
+        }
+
+        /** No black ice or thunder now or in the next two hours, as far as the weather forecast knows. */
+        private fun isHarmless(now: Instant, weather: List<WeatherHour>): Boolean {
+            val near = weather.filter { it.time > now - 1.hours && it.time <= now + 2.hours }
+            return near.size >= 3 && near.none { it.condition in DANGEROUS }
+        }
+
+        private val DANGEROUS = setOf(
+            WeatherCondition.FREEZING_DRIZZLE,
+            WeatherCondition.FREEZING_RAIN,
+            WeatherCondition.THUNDERSTORM,
+            WeatherCondition.THUNDERSTORM_HAIL,
+            WeatherCondition.UNKNOWN,
+        )
+
+        /** Runs of dry steps of at least [MIN_GAP]. */
+        private fun gaps(dry: List<Boolean>, step: Duration): List<IntRange> {
+            val runs = mutableListOf<IntRange>()
+            var start = -1
+            for (i in 0..dry.size) {
+                val isDry = i < dry.size && dry[i]
+                if (isDry && start < 0) start = i
+                if (!isDry && start >= 0) {
+                    if (step * (i - start) >= MIN_GAP) runs += start until i
+                    start = -1
+                }
+            }
+            return runs
+        }
+    }
+}
