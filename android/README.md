@@ -30,7 +30,7 @@ the parts never disagree: the headline, the line under it, the advice and the gr
   an empty graph. Open-Meteo's hourly amounts and chances are about the hour *before* their time; the
   parsers move them to the hour's start. Within the radar's two hours the radar wins.
 - **Het droge ritje**: `RideCard` says when to leave, by bike or on foot, to stay dry. `DryRide` in
-  `core:domain` takes a straight line to the destination (30% longer, for the bends), asks `/v1/rain` at
+  `core:domain` takes a straight line to the destination (20% longer, for the bends), asks `/v1/rain` at
   most at 12 points along it, and looks at each departure of the next two hours whether it rains where
   you are by then. The destination stays on the phone; nothing is asked before there is one.
 - Times more than an hour ahead, and everything from the fallback source, are given as "rond".

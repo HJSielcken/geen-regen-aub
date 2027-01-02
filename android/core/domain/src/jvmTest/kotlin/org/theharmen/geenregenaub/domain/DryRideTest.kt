@@ -14,8 +14,8 @@ class DryRideTest {
     private val issued = Instant.parse("2026-11-02T13:00:00Z") // 14:00 in Amsterdam
     private fun clock(at: Instant) = (at + 1.hours).toString().substring(11, 16)
 
-    /** North from Utrecht, by bike: 1 km in a straight line takes 4.9 minutes. */
-    private fun plan(km: Double = 5.0, mode: TravelMode = TravelMode.BIKE, maxPoints: Int = RidePlan.MAX_POINTS) =
+    /** North from Utrecht, by bike: 1 km in a straight line takes 4 minutes. */
+    private fun plan(km: Double = 6.0, mode: TravelMode = TravelMode.BIKE, maxPoints: Int = RidePlan.MAX_POINTS) =
         RidePlan(52.09, 5.12, 52.09 + km / 111.2, 5.12, mode, maxPoints)
 
     private fun steps(vararg runs: Pair<Int, Double>): List<Double> {
@@ -38,8 +38,8 @@ class DryRideTest {
     fun `a ride is a straight line with a detour`() {
         val p = plan()
         assertEquals("± 24 min fietsen", p.summary)
-        assertEquals(listOf(0.0, 0.2, 0.4, 0.6, 0.8, 1.0), p.points.map { it.fraction })
-        assertEquals("± 78 min lopen", plan(mode = TravelMode.WALK).summary)
+        assertEquals(List(7) { it / 6.0 }, p.points.map { it.fraction })
+        assertEquals("± 86 min lopen", plan(mode = TravelMode.WALK).summary)
         assertEquals(12, plan(km = 18.0).points.size)
         assertEquals(3, plan(km = 18.0, maxPoints = RidePlan.FEW_POINTS).points.size)
         assertEquals(2, plan(km = 0.4).points.size)
@@ -49,12 +49,12 @@ class DryRideTest {
     fun `too close and too far are no ride`() {
         assertEquals("Je bent er al.", plan(km = 0.2).problem)
         assertNull(plan(km = 0.31).problem)
-        assertNull(plan(km = 18.4).problem)
-        assertEquals("Te ver om met de radar te voorspellen.", plan(km = 18.6).problem)
-        assertTrue(plan(km = 18.6).points.isEmpty())
+        assertNull(plan(km = 22.4).problem)
+        assertEquals("Te ver om met de radar te voorspellen.", plan(km = 22.6).problem)
+        assertTrue(plan(km = 22.6).points.isEmpty())
         assertNull(plan(km = 0.2).summary)
-        assertEquals("± 109 min lopen", plan(km = 7.0, mode = TravelMode.WALK).summary)
-        assertEquals("± 5 uur lopen", plan(km = 18.6, mode = TravelMode.WALK).summary)
+        assertEquals("± 101 min lopen", plan(km = 7.0, mode = TravelMode.WALK).summary)
+        assertEquals("± 5 uur lopen", plan(km = 22.6, mode = TravelMode.WALK).summary)
         assertEquals("Te ver om met de radar te voorspellen.", RideAnswer.of(plan(km = 50.0), emptyList(), issued, ::clock).text)
     }
 
@@ -165,7 +165,7 @@ class DryRideTest {
         assertEquals(RideAnswer.FAILED, RideAnswer.of(p, emptyList(), issued, ::clock).text)
         assertEquals(RideAnswer.FAILED, RideAnswer.of(p, p.points.map { forecast(emptyList()) }, issued, ::clock).text)
         assertEquals("Geen actuele verwachting voor dit ritje.", ride(1 to 0.0, now = issued + 46.minutes).text)
-        assertEquals("Deze rit duurt te lang voor de radar van nu.", ride(1 to 0.0, plan = plan(km = 18.4), now = issued + 25.minutes).text)
+        assertEquals("Deze rit duurt te lang voor de radar van nu.", ride(1 to 0.0, plan = plan(km = 22.4), now = issued + 25.minutes).text)
         assertTrue(ride(1 to 0.0).departures.all { it.arrival <= issued + 120.minutes })
     }
 
@@ -188,7 +188,7 @@ class DryRideTest {
     fun `any rain gives an answer, and dry means dry all the way`() {
         val random = kotlin.random.Random(2)
         repeat(1_000) {
-            val p = plan(km = random.nextDouble(0.4, 18.0))
+            val p = plan(km = random.nextDouble(0.4, 22.0))
             val forecasts = p.points.map {
                 var wet = random.nextInt(4) == 0
                 forecast(List(25) {
