@@ -429,7 +429,8 @@ internal fun RadarMap(
     LaunchedEffect(homeRequests) {
         val home = currentPlace
         if (homeRequests > 0 && home != null) {
-            mapView.getMapAsync { map -> map.animateCamera(CameraUpdateFactory.newLatLng(LatLng(home.lat, home.lon))) }
+            // At once: MapLimits sets the camera's limits on every move, which breaks off an animation.
+            mapView.getMapAsync { map -> map.moveCamera(CameraUpdateFactory.newLatLng(LatLng(home.lat, home.lon))) }
         }
     }
 
