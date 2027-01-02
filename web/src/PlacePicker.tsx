@@ -1,54 +1,90 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { type Place, searchPlaces, townAt } from './api';
 import { Glyph } from './icons';
+import { forgetPlace, recentPlaces, samePlace } from './recent';
 
 interface Props {
   place: Place;
   onPick: (place: Place) => void;
 }
 
+/** Searches as you type; [now] searches at once, for Enter. */
+export function usePlaceSearch(query: string) {
+  const [found, setFound] = useState<{ query: string; places: Place[] }>({ query: '', places: [] });
+  const wanted = query.trim();
+  const latest = useRef(wanted);
+  latest.current = wanted;
+  const now = async (): Promise<Place[]> => {
+    if (wanted.length < 2) return [];
+    if (found.query === wanted) return found.places;
+    const places = await searchPlaces(wanted).catch(() => []);
+    if (latest.current !== wanted) return [];
+    setFound({ query: wanted, places });
+    return places;
+  };
+  useEffect(() => {
+    const timer = setTimeout(now, 250);
+    return () => clearTimeout(timer);
+  }, [wanted]);
+  const done = wanted.length >= 2 && found.query === wanted;
+  return { results: wanted.length >= 2 ? found.places : [], done, now };
+}
+
 /** The place name; tap it to search a town, postcode or address, or use your own location. */
 export function PlacePicker({ place, onPick }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<Place[]>([]);
+  const { results, done, now: searchNow } = usePlaceSearch(query);
+  const [recent, setRecent] = useState<Place[]>([]);
   const [locating, setLocating] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open) input.current?.focus();
+    if (!open) return;
+    input.current?.focus();
+    setRecent(recentPlaces());
+    setProblem(null);
+    const close = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
   }, [open]);
-
-  useEffect(() => {
-    if (query.trim().length < 2) {
-      setResults([]);
-      return;
-    }
-    const timer = setTimeout(() => searchPlaces(query).then(setResults, () => setResults([])), 250);
-    return () => clearTimeout(timer);
-  }, [query]);
 
   const pick = (p: Place) => {
     onPick(p);
     setOpen(false);
     setQuery('');
   };
+  const pickFirst = async () => {
+    const first = (await searchNow())[0];
+    if (first) pick(first);
+  };
+  const others = recent.filter((p) => !samePlace(p, place));
 
   const locate = () => {
     setLocating(true);
+    setProblem(null);
     navigator.geolocation.getCurrentPosition(
       async ({ coords }) => {
         const name = (await townAt(coords.latitude, coords.longitude).catch(() => null)) ?? 'Mijn locatie';
         setLocating(false);
         pick({ name, lat: coords.latitude, lon: coords.longitude });
       },
-      () => setLocating(false),
+      (error) => {
+        setLocating(false);
+        setProblem(
+          error.code === error.PERMISSION_DENIED
+            ? 'Je browser geeft je locatie niet door. Zet dat aan bij de instellingen van de browser, of zoek een plaats.'
+            : 'Je locatie is nu niet te vinden. Zoek een plaats, of probeer het zo nog eens.',
+        );
+      },
       { maximumAge: 300_000, timeout: 15_000 },
     );
   };
 
   return (
-    <div class="place">
+    <div class="place" ref={box}>
       <button class="place-chip" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Plaats: ${place.name.split(',')[0]}`}>
         <Glyph name="ic_place" size={18} />
         <span class="place-label">{place.name.split(',')[0]}</span>
@@ -62,13 +98,39 @@ export function PlacePicker({ place, onPick }: Props) {
             placeholder="Zoek plaats, postcode of adres"
             value={query}
             onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
-            onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setOpen(false);
+              if (e.key === 'Enter') pickFirst();
+            }}
           />
           {'geolocation' in navigator && (
             <button class="link place-here" onClick={locate} disabled={locating}>
               <Glyph name="ic_my_location" size={18} /> {locating ? 'Locatie zoeken…' : 'Huidige locatie'}
             </button>
           )}
+          {problem && (
+            <p class="place-note" role="alert">
+              {problem}
+            </p>
+          )}
+          {query.trim().length < 2 && others.length > 0 && (
+            <>
+              <h2 class="place-recent">Laatst bekeken</h2>
+              <ul>
+                {others.map((p) => (
+                  <li class="place-row">
+                    <button class="link" onClick={() => pick(p)}>
+                      {p.name}
+                    </button>
+                    <button class="icon-button" onClick={() => setRecent(forgetPlace(p))} aria-label={`Vergeet ${p.name}`} title="Vergeten">
+                      <Glyph name="ic_close" size={18} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {done && results.length === 0 && <p class="place-note">Niets gevonden.</p>}
           <ul>
             {results.map((p) => (
               <li>

@@ -100,8 +100,9 @@ internal object OpenMeteoJson {
             temperature = temperature,
             condition = WeatherCondition.fromWmo(weatherCode.getOrNull(i)),
             isDay = isDay.getOrNull(i) != 0,
-            precipitationProbability = precipitationProbability.getOrNull(i)?.roundToInt(),
-            precipitationMm = precipitation.getOrNull(i),
+            // Open-Meteo's rain is about the hour before each time; the app shows an hour by its start.
+            precipitationProbability = precipitationProbability.getOrNull(i + 1)?.roundToInt(),
+            precipitationMm = precipitation.getOrNull(i + 1),
             windSpeedKmh = windSpeed.getOrNull(i),
             windDirectionDegrees = windDirection.getOrNull(i),
         )

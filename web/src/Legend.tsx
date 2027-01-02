@@ -39,8 +39,9 @@ export function LegendOverlay({ onClose, note }: { onClose: () => void; /** A li
         </div>
       ))}
       <div class="legend-scale">
-        {starts.map((v, n) => (
-          <span>{mm(v) + (n === starts.length - 1 ? ' mm/u' : '')}</span>
+        <b>mm/u</b>
+        {starts.map((v) => (
+          <span>{mm(v)}</span>
         ))}
       </div>
     </div>

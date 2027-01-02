@@ -10,7 +10,7 @@ import {
   windDirectionName,
 } from 'bridge';
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AirQuality, Weather } from './api';
 import { clock, dateKey, dayLabel, duration, hex, hour, kmh, mm } from './format';
 import { Glyph, WeatherIcon } from './icons';
@@ -61,11 +61,23 @@ function hoursFrom(weather: Weather, now: number, count: number): number[] {
   return weather.hourly.time.slice(first, first + count).map((_, k) => first + k);
 }
 
-function Fact({ icon, label, value, size = 18 }: { icon: string; label: string; value: string; size?: number }) {
+interface FactProps {
+  icon: string;
+  label: string;
+  value: string;
+  /** The label as shown, in a word; without it the icon has to say it. */
+  word?: string;
+  size?: number;
+}
+
+function Fact({ icon, label, value, word, size = 18 }: FactProps) {
   return (
     <span class="fact" aria-label={`${label}: ${value}`}>
       <Glyph name={icon} size={size} />
-      <span aria-hidden="true">{value}</span>
+      <span aria-hidden="true">
+        {word && <span class="fact-word">{word} </span>}
+        {value}
+      </span>
     </span>
   );
 }
@@ -89,9 +101,9 @@ function CurrentBlock({ weather, now }: { weather: Weather; now: number }) {
         {(c.relative_humidity_2m != null || uv != null) && (
           <div class="now-facts muted">
             {c.relative_humidity_2m != null && (
-              <Fact icon="ic_fact_humidity" label="Vochtigheid" value={percent(c.relative_humidity_2m)} size={16} />
+              <Fact icon="ic_fact_humidity" label="Vochtigheid" word="Vocht" value={percent(c.relative_humidity_2m)} size={16} />
             )}
-            {uv != null && <Fact icon="ic_fact_uv" label="UV-index" value={uv.toFixed(0)} size={16} />}
+            {uv != null && <Fact icon="ic_fact_uv" label="UV-index" word="UV" value={uv.toFixed(0)} size={16} />}
           </div>
         )}
       </div>
@@ -114,10 +126,15 @@ function RainChance({ probability }: { probability: number | null | undefined })
 }
 
 /** A sideways-scrolling row of hours: time, icon, temperature, chance of rain and wind. */
-function HourStrip({ weather, hours, firstIsNow }: { weather: Weather; hours: number[]; firstIsNow: boolean }) {
+function HourStrip({ weather, hours, firstIsNow, openAt = 0 }: { weather: Weather; hours: number[]; firstIsNow: boolean; openAt?: number }) {
   const h = weather.hourly;
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const cell = row.current?.children[openAt] as HTMLElement | undefined;
+    if (cell && openAt > 0) row.current!.scrollLeft = cell.offsetLeft - (row.current!.children[0] as HTMLElement).offsetLeft;
+  }, [openAt]);
   return (
-    <div class="hours">
+    <div class="hours" ref={row}>
       {hours.map((i, k) => {
         const label = firstIsNow && k === 0 ? 'Nu' : hour(h.time[i] * 1000);
         const isDay = h.is_day[i] === 1;
@@ -175,7 +192,7 @@ function DaysCard({ weather, now }: { weather: Weather; now: number }) {
               {/* Slides open and shut as the app's AnimatedVisibility: height and fade together. */}
               <div class={`day-more ${expanded ? 'open' : ''}`} inert={!expanded} aria-hidden={!expanded}>
                 <div class="day-more-inner">
-                  <DayDetail weather={weather} index={i} />
+                  <DayDetail weather={weather} index={i} now={now} />
                 </div>
               </div>
             </li>
@@ -204,28 +221,31 @@ function TemperatureBar({ min, max, low, high }: { min: number; max: number; low
   );
 }
 
-function DayDetail({ weather, index }: { weather: Weather; index: number }) {
+function DayDetail({ weather, index, now }: { weather: Weather; index: number; now: number }) {
   const d = weather.daily;
   const key = dateKey(d.time[index] * 1000);
   const hours = weather.hourly.time.map((_, i) => i).filter((i) => dateKey(weather.hourly.time[i] * 1000) === key);
-  const facts: { icon: string; label: string; value: string }[] = [];
+  // The night is over when most people look: start at seven, or at this hour today. The rest is a swipe back.
+  const from = key === dateKey(now) ? new Date(now).getHours() : 7;
+  const openAt = Math.max(0, hours.findIndex((i) => new Date(weather.hourly.time[i] * 1000).getHours() >= from));
+  const facts: FactProps[] = [];
   const wind = windShort(d.wind_speed_10m_max[index], d.wind_direction_10m_dominant[index]);
-  if (wind) facts.push({ icon: 'ic_fact_wind', label: 'Wind', value: `${wind} Bft` });
+  if (wind) facts.push({ icon: 'ic_fact_wind', label: 'Wind', word: 'Wind', value: `${wind} Bft` });
   const gusts = d.wind_gusts_10m_max[index];
-  if (gusts != null) facts.push({ icon: 'ic_fact_gust', label: 'Windstoten', value: kmh(gusts) });
+  if (gusts != null) facts.push({ icon: 'ic_fact_gust', label: 'Windstoten', word: 'Windstoten', value: kmh(gusts) });
   const rain = d.precipitation_sum[index];
-  if (rain != null) facts.push({ icon: 'ic_fact_rain', label: 'Neerslag', value: mm(rain) });
+  if (rain != null) facts.push({ icon: 'ic_fact_rain', label: 'Neerslag', word: 'Neerslag', value: mm(rain) });
   const chance = d.precipitation_probability_max[index];
-  if (chance != null) facts.push({ icon: 'ic_fact_rain_chance', label: 'Kans op neerslag', value: percent(chance) });
+  if (chance != null) facts.push({ icon: 'ic_fact_rain_chance', label: 'Kans op neerslag', word: 'Regenkans', value: percent(chance) });
   if (d.sunrise[index] && d.sunset[index]) {
-    facts.push({ icon: 'ic_fact_sunrise', label: 'Zonsopkomst', value: clock(d.sunrise[index] * 1000) });
-    facts.push({ icon: 'ic_fact_sunset', label: 'Zonsondergang', value: clock(d.sunset[index] * 1000) });
+    facts.push({ icon: 'ic_fact_sunrise', label: 'Zonsopkomst', word: 'Zon op', value: clock(d.sunrise[index] * 1000) });
+    facts.push({ icon: 'ic_fact_sunset', label: 'Zonsondergang', word: 'Zon onder', value: clock(d.sunset[index] * 1000) });
   }
   const uv = d.uv_index_max[index];
-  if (uv != null) facts.push({ icon: 'ic_fact_uv', label: 'UV-index', value: uv.toFixed(0) });
+  if (uv != null) facts.push({ icon: 'ic_fact_uv', label: 'UV-index', word: 'UV', value: uv.toFixed(0) });
   return (
     <div class="day-detail">
-      {hours.length > 0 && <HourStrip weather={weather} hours={hours} firstIsNow={false} />}
+      {hours.length > 0 && <HourStrip weather={weather} hours={hours} firstIsNow={false} openAt={openAt} />}
       <div class="facts">
         {facts.map((f) => (
           <Fact {...f} />

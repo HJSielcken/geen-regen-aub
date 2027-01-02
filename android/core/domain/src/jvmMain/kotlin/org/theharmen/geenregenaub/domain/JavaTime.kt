@@ -62,4 +62,6 @@ fun RainAnswer.Companion.of(
     weatherFetchedAt = (weatherFetchedAt ?: java.time.Instant.EPOCH).toKotlinInstant(),
     clock = { clock.format(it.atZone(zone)) },
     hourOf = { it.atZone(zone).hour },
+    temperature = weather?.current?.temperature,
+    feelsLike = weather?.current?.feelsLike,
 )

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -38,6 +39,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -46,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -90,7 +94,7 @@ internal fun WeatherContent(
             val today = state.now.atZone(zone).toLocalDate()
             CurrentBlock(weather.forecast, state.now, today, zone)
             HoursCard(weather.forecast.hoursFrom(state.now, 24), zone)
-            DaysCard(weather.forecast, today, zone)
+            DaysCard(weather.forecast, state.now, today, zone)
             weather.airQuality?.let { air -> AirQualityCard(air, state.now, zone) }
             SunCard(weather.forecast, state.now, today, zone)
             MoonCard(state.now, today, zone)
@@ -146,8 +150,8 @@ private fun CurrentBlock(forecast: WeatherForecast, now: Instant, today: LocalDa
                 // Humidity and UV sit quietly under the details instead of in a card of their own.
                 // Wind and the sun have their own sections further down, so they are not repeated here.
                 val facts = buildList {
-                    current?.humidityPercent?.let { add(Fact(R.drawable.ic_fact_humidity, stringResource(R.string.weather_humidity), WeatherFormat.percent(it))) }
-                    day?.uvIndexMax?.let { add(Fact(R.drawable.ic_fact_uv, stringResource(R.string.weather_uv), String.format(java.util.Locale.ROOT, "%.0f", it))) }
+                    current?.humidityPercent?.let { add(Fact(R.drawable.ic_fact_humidity, stringResource(R.string.weather_humidity), WeatherFormat.percent(it), stringResource(R.string.weather_humidity_short))) }
+                    day?.uvIndexMax?.let { add(Fact(R.drawable.ic_fact_uv, stringResource(R.string.weather_uv), String.format(java.util.Locale.ROOT, "%.0f", it), "UV")) }
                 }
                 if (facts.isNotEmpty()) {
                     Row(
@@ -162,8 +166,8 @@ private fun CurrentBlock(forecast: WeatherForecast, now: Instant, today: LocalDa
     }
 }
 
-/** A value behind its icon; the label is read out by TalkBack instead of shown. */
-private data class Fact(@DrawableRes val icon: Int, val label: String, val value: String)
+/** A value behind its icon with a [word] for it; TalkBack reads the full [label]. */
+private data class Fact(@DrawableRes val icon: Int, val label: String, val value: String, val word: String = label)
 
 @Composable
 private fun FactItem(fact: Fact, modifier: Modifier = Modifier, muted: Boolean = false) {
@@ -178,12 +182,16 @@ private fun FactItem(fact: Fact, modifier: Modifier = Modifier, muted: Boolean =
             modifier = Modifier.size(if (muted) 16.dp else 18.dp),
         )
         Spacer(Modifier.width(if (muted) 4.dp else 8.dp))
-        Text(
-            text = fact.value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
-            maxLines = 1,
-        )
+        val variant = MaterialTheme.colorScheme.onSurfaceVariant
+        // In a row the word stands before its value, in a day's details over it.
+        if (muted) {
+            Text("${fact.word} ${fact.value}", style = MaterialTheme.typography.bodyMedium, color = variant, maxLines = 1)
+        } else {
+            Column {
+                Text(fact.word, style = MaterialTheme.typography.labelSmall, color = variant, maxLines = 1)
+                Text(fact.value, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+            }
+        }
     }
 }
 
@@ -218,9 +226,10 @@ private fun HoursCard(hours: List<HourWeather>, zone: ZoneId) {
 
 /** A sideways-scrolling row of hours: time, icon, temperature, chance of rain and wind. */
 @Composable
-private fun HourStrip(hours: List<HourWeather>, zone: ZoneId, firstIsNow: Boolean) {
+private fun HourStrip(hours: List<HourWeather>, zone: ZoneId, firstIsNow: Boolean, openAt: Int = 0) {
     val nowLabel = stringResource(R.string.weather_now)
     LazyRow(
+        state = rememberLazyListState(initialFirstVisibleItemIndex = openAt),
         contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -272,7 +281,7 @@ private fun RainChance(probability: Int?) {
 private fun rainColor(): Color = MaterialTheme.colorScheme.primary
 
 @Composable
-private fun DaysCard(forecast: WeatherForecast, today: LocalDate, zone: ZoneId) {
+private fun DaysCard(forecast: WeatherForecast, now: Instant, today: LocalDate, zone: ZoneId) {
     val days = forecast.daysFrom(today)
     if (days.isEmpty()) return
     val low = days.minOf { it.temperatureMin }
@@ -294,7 +303,7 @@ private fun DaysCard(forecast: WeatherForecast, today: LocalDate, zone: ZoneId) 
                 onClick = { expanded = if (isExpanded) null else day.date.toString() },
             )
             AnimatedVisibility(visible = isExpanded) {
-                DayDetail(day, forecast.hoursOn(day.date, zone), zone)
+                DayDetail(day, forecast.hoursOn(day.date, zone), if (day.date == today) now.atZone(zone).hour else MORNING_HOUR, zone)
             }
         }
     }
@@ -303,6 +312,10 @@ private fun DaysCard(forecast: WeatherForecast, today: LocalDate, zone: ZoneId) 
 @Composable
 private fun DayRow(day: DayWeather, label: String, low: Double, high: Double, onClick: () -> Unit) {
     val expandLabel = stringResource(R.string.weather_expand_day, label)
+    val density = LocalDensity.current
+    // The figures' columns grow with the text; when that leaves the day's name short, the bar goes.
+    val textScale = with(density) { 1.sp.toDp().value }.coerceAtLeast(1f)
+    val showBar = textScale < 1.25f && with(density) { LocalWindowInfo.current.containerSize.width.toDp() } >= 350.dp
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -321,7 +334,7 @@ private fun DayRow(day: DayWeather, label: String, low: Double, high: Double, on
             contentDescription = day.condition.dutch(),
             modifier = Modifier.size(36.dp),
         )
-        Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(44.dp * textScale), contentAlignment = Alignment.Center) {
             RainChance(day.precipitationProbability)
         }
         Text(
@@ -329,14 +342,18 @@ private fun DayRow(day: DayWeather, label: String, low: Double, high: Double, on
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(36.dp),
+            modifier = Modifier.width(36.dp * textScale),
         )
-        TemperatureBar(day.temperatureMin, day.temperatureMax, low, high, Modifier.width(72.dp).padding(horizontal = 8.dp))
+        if (showBar) {
+            TemperatureBar(day.temperatureMin, day.temperatureMax, low, high, Modifier.width(72.dp).padding(horizontal = 8.dp))
+        } else {
+            Spacer(Modifier.width(12.dp))
+        }
         Text(
             text = formatTemperature(day.temperatureMax),
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.width(36.dp),
+            modifier = Modifier.width(36.dp * textScale),
         )
     }
 }
@@ -363,24 +380,31 @@ private fun TemperatureBar(min: Double, max: Double, low: Double, high: Double, 
 /** Blue below freezing, through green and yellow, to orange-red at 30 °C. Also used by the widgets. */
 fun temperatureColor(celsius: Double): Color = Color(0xFF000000.toInt() or TemperatureScale.rgb(celsius))
 
+/** The night is over when most people look at a day; its hours are a swipe back. */
+private const val MORNING_HOUR = 7
+
+/** The day's hours, opened at [fromHour], and its facts. */
 @Composable
-private fun DayDetail(day: DayWeather, hours: List<HourWeather>, zone: ZoneId) {
+private fun DayDetail(day: DayWeather, hours: List<HourWeather>, fromHour: Int, zone: ZoneId) {
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (hours.isNotEmpty()) HourStrip(hours, zone, firstIsNow = false)
+        if (hours.isNotEmpty()) {
+            val openAt = hours.indexOfFirst { it.time.atZone(zone).hour >= fromHour }.coerceAtLeast(0)
+            HourStrip(hours, zone, firstIsNow = false, openAt = openAt)
+        }
         val facts = buildList {
             WeatherFormat.wind(day.windSpeedMaxKmh, day.windDirectionDegrees)?.let {
                 add(Fact(R.drawable.ic_fact_wind, stringResource(R.string.weather_wind), "$it Bft"))
             }
             day.windGustsMaxKmh?.let { add(Fact(R.drawable.ic_fact_gust, stringResource(R.string.weather_gusts), WeatherFormat.kmh(it))) }
             day.precipitationMm?.let { add(Fact(R.drawable.ic_fact_rain, stringResource(R.string.weather_rain_amount), WeatherFormat.mm(it))) }
-            day.precipitationProbability?.let { add(Fact(R.drawable.ic_fact_rain_chance, stringResource(R.string.weather_rain_chance), WeatherFormat.percent(it))) }
+            day.precipitationProbability?.let { add(Fact(R.drawable.ic_fact_rain_chance, stringResource(R.string.weather_rain_chance), WeatherFormat.percent(it), stringResource(R.string.weather_rain_chance_short))) }
             val sunrise = day.sunrise
             val sunset = day.sunset
             if (sunrise != null && sunset != null) {
-                add(Fact(R.drawable.ic_fact_sunrise, stringResource(R.string.weather_sunrise), WeatherFormat.time(sunrise, zone)))
-                add(Fact(R.drawable.ic_fact_sunset, stringResource(R.string.weather_sunset), WeatherFormat.time(sunset, zone)))
+                add(Fact(R.drawable.ic_fact_sunrise, stringResource(R.string.weather_sunrise), WeatherFormat.time(sunrise, zone), stringResource(R.string.weather_sunrise_short)))
+                add(Fact(R.drawable.ic_fact_sunset, stringResource(R.string.weather_sunset), WeatherFormat.time(sunset, zone), stringResource(R.string.weather_sunset_short)))
             }
-            day.uvIndexMax?.let { add(Fact(R.drawable.ic_fact_uv, stringResource(R.string.weather_uv), String.format(java.util.Locale.ROOT, "%.0f", it))) }
+            day.uvIndexMax?.let { add(Fact(R.drawable.ic_fact_uv, stringResource(R.string.weather_uv), String.format(java.util.Locale.ROOT, "%.0f", it), "UV")) }
         }
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             facts.chunked(3).forEach { row ->

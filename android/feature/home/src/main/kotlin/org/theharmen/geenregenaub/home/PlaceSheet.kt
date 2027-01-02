@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import org.theharmen.geenregenaub.data.LocationSettings
 import org.theharmen.geenregenaub.data.Place
 import org.theharmen.geenregenaub.data.isSameSpot
+import org.theharmen.geenregenaub.domain.PlaceName
 
 /** What the name dialog is for: saving a new favourite, or renaming one. */
 private data class NameRequest(val place: Place, val isRename: Boolean)
@@ -56,6 +57,8 @@ internal fun PlaceSheet(
     query: String,
     results: SearchResults,
     onQueryChange: (String) -> Unit,
+    /** The keyboard's search key: show the first result. */
+    onSearch: () -> Unit,
     onUseCurrentLocation: () -> Unit,
     onChoose: (Place) -> Unit,
     onSaveFavorite: (place: Place, name: String, show: Boolean) -> Unit,
@@ -156,6 +159,7 @@ internal fun PlaceSheet(
                 label = { Text(stringResource(R.string.places_search_hint)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 4.dp),
@@ -270,7 +274,7 @@ private fun PlaceRow(
 ) {
     ListItem(
         headlineContent = { Text(place.shortName()) },
-        supportingContent = { Text(place.name) },
+        supportingContent = PlaceName.tidy(place.name).takeIf { it != place.shortName() }?.let { name -> { Text(name) } },
         leadingContent = { Icon(painterResource(R.drawable.ic_place), contentDescription = null) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {

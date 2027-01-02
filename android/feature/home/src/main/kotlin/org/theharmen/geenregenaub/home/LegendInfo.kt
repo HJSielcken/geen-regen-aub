@@ -36,6 +36,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import org.theharmen.geenregenaub.domain.PrecipType
 import org.theharmen.geenregenaub.ui.theme.PrecipPalette
 
@@ -125,6 +126,8 @@ fun LegendOverlay(
     note: String? = null,
 ) {
     val label = MaterialTheme.colorScheme.onSurfaceVariant
+    // Wide enough for "natte sneeuw" in large text too.
+    val labelWidth = with(LocalDensity.current) { 84.sp.toDp() }.coerceAtLeast(96.dp)
     // No background of its own: it sits on the card where the graph was, so the card just turns
     // from graph to legend.
     Box(modifier.clickable(onClickLabel = "Sluiten", onClick = onClose)) {
@@ -135,16 +138,16 @@ fun LegendOverlay(
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = label)
             for (type in PrecipType.entries) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(type.dutch, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(LABEL_WIDTH))
+                    Text(type.dutch, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(labelWidth))
                     ClassBar(paletteOf(type), Modifier.weight(1f).height(10.dp))
                 }
             }
             // The intensity where every second class starts, under its first segment.
-            Row(Modifier.padding(start = LABEL_WIDTH)) {
-                val starts = PrecipPalette.thresholds.filterIndexed { i, _ -> i % 2 == 0 }
-                starts.forEachIndexed { n, mm ->
+            Row {
+                Text("mm/u", style = MaterialTheme.typography.labelSmall, color = label, modifier = Modifier.width(labelWidth))
+                for (mm in PrecipPalette.thresholds.filterIndexed { i, _ -> i % 2 == 0 }) {
                     Text(
-                        text = mmLabel(mm) + if (n == starts.lastIndex) " mm/u" else "",
+                        text = mmLabel(mm),
                         style = MaterialTheme.typography.labelSmall,
                         color = label,
                         maxLines = 1,
@@ -170,7 +173,6 @@ private fun ClassBar(colors: List<Color>, modifier: Modifier) {
 /** 0.1 -> "0,1", 20.0 -> "20". */
 private fun mmLabel(mm: Double): String = if (mm < 1) mm.toString().replace('.', ',') else mm.toInt().toString()
 
-private val LABEL_WIDTH = 96.dp
 private const val LEGEND_LABEL = "Kleuren uitleggen"
 private const val MARK_ID = "legend-info"
 

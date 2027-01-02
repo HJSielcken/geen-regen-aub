@@ -14,6 +14,10 @@
     <string name="weather_sunset">Zonsondergang</string>
     <string name="weather_rain_chance">Kans op neerslag</string>
     <string name="weather_rain_amount">Neerslag</string>
+    <string name="weather_humidity_short">Vocht</string>
+    <string name="weather_rain_chance_short">Regenkans</string>
+    <string name="weather_sunrise_short">Zon op</string>
+    <string name="weather_sunset_short">Zon onder</string>
     <string name="weather_uv">UV-index</string>
     <string name="weather_updated">Bijgewerkt %1$s</string>
     <string name="weather_error_network">Het weerbericht kan nu niet worden opgehaald. Trek omlaag om het opnieuw te proberen.</string>

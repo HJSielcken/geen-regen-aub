@@ -91,7 +91,7 @@ class ParsingTest {
         """.trimIndent()
         val places = PdokPlaceSearch.parse(body)
         assertEquals(1, places.size)
-        assertEquals("Utrecht, Utrecht, Utrecht", places[0].name)
+        assertEquals("Utrecht", places[0].name)
         assertEquals(52.09074, places[0].lat, 1e-9)
         assertEquals(5.10547, places[0].lon, 1e-9)
     }

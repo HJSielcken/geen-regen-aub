@@ -19,6 +19,7 @@ import { LegendMark } from './Legend';
 import { Login } from './Login';
 import { OutlookGraph } from './OutlookGraph';
 import { PlacePicker } from './PlacePicker';
+import { rememberPlace } from './recent';
 import { RadarFullMap, RadarPreview } from './RadarMap';
 import { RainGraph } from './RainGraph';
 import { WeatherFooter, WeatherView } from './WeatherView';
@@ -86,6 +87,8 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
 
   const pick = (p: Place) => {
     localStorage.setItem(PLACE_KEY, JSON.stringify(p));
+    rememberPlace(place);
+    rememberPlace(p);
     setPlace(p);
   };
 
@@ -255,7 +258,7 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
 }
 
 /** The weather forecast as the shared Kotlin reads it, for the advice. */
-const hourlyWeather = ({ hourly: h, fetchedAt }: Weather) =>
+const hourlyWeather = ({ hourly: h, current, fetchedAt }: Weather) =>
   new HourlyWeather(
     fetchedAt,
     h.time,
@@ -265,6 +268,8 @@ const hourlyWeather = ({ hourly: h, fetchedAt }: Weather) =>
     h.temperature_2m,
     h.wind_speed_10m,
     h.is_day,
+    current.temperature_2m,
+    current.apparent_temperature,
   );
 
 interface AdviceProps {
