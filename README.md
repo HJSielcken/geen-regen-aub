@@ -1,6 +1,7 @@
 # Geen regen aub
 
-A personal rain-radar app for the Netherlands: will it rain here in the next two hours, and when?
+A personal rain-radar app for the Netherlands: will it rain here in the next two hours, and when is
+the dry gap ("het droge gaatje") to go outside?
 Native Android app with a home-screen widget, fed by a small relay server that turns KNMI's radar
 nowcast into a few hundred bytes of JSON per request.
 

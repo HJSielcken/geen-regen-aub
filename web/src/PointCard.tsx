@@ -102,6 +102,7 @@ function PointRain({ forecast, error }: { forecast: RainResponse | null; error: 
     Date.parse(forecast.issued_at),
     forecast.interval_minutes,
     forecast.series.map((s) => s.mm_per_hour),
+    forecast.series.map((s) => s.type ?? null),
     forecast.source === 'knmi',
     now,
     clock,

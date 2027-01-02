@@ -39,8 +39,8 @@ class HeadlineTest {
     fun `headline counts minutes from now`() {
         val values = DoubleArray(7) { 0.0 } + doubleArrayOf(1.0, 1.0) + DoubleArray(5) { 0.0 }
         val verdict = forecast(*values).verdict()
-        assertEquals("Regen over 35 min", Headline.dutch(verdict, issued))
-        assertEquals("Regen over 32 min", Headline.dutch(verdict, issued.plusSeconds(3 * 60)))
+        assertEquals("Regen over 35\u00A0min", Headline.dutch(verdict, issued))
+        assertEquals("Regen over 32\u00A0min", Headline.dutch(verdict, issued.plusSeconds(3 * 60)))
         assertEquals("Regen begint nu", Headline.dutch(verdict, issued.plusSeconds(40 * 60)))
     }
 

@@ -13,18 +13,27 @@ fun RainForecast.remainingAt(now: Instant): RainForecast? {
     return copy(issuedAt = timeOf(passed), intensities = intensities.drop(passed), types = types.drop(passed))
 }
 
-/** The big, glanceable answer: "Droog", "Regen over 25 min", "Het regent nu". */
+/**
+ * The big, glanceable answer: "Droog", "Regen over 25 min", "Het sneeuwt nu".
+ * The number and "min" stay together when it takes two lines.
+ */
 object Headline {
     fun dutch(verdict: Verdict, now: Instant): String = when (verdict) {
         is Verdict.Dry -> "Droog"
-        is Verdict.RainingNow -> when (verdict.intensity) {
-            Intensity.LIGHT -> "Het miezert nu"
-            Intensity.MODERATE -> "Het regent nu"
-            Intensity.HEAVY -> "Het giet nu"
+        is Verdict.RainingNow -> when (verdict.type) {
+            PrecipType.RAIN -> when (verdict.intensity) {
+                Intensity.LIGHT -> "Het miezert nu"
+                Intensity.MODERATE -> "Het regent nu"
+                Intensity.HEAVY -> "Het giet nu"
+            }
+            PrecipType.SLEET -> "Er valt natte sneeuw"
+            PrecipType.SNOW -> "Het sneeuwt nu"
+            PrecipType.HAIL -> "Het hagelt nu"
         }
         is Verdict.RainLater -> {
             val minutes = minutesUntil(now, verdict.startsAt)
-            if (minutes <= 0) "Regen begint nu" else "Regen over $minutes min"
+            val what = verdict.type.dutch.replaceFirstChar { it.uppercaseChar() }
+            if (minutes <= 0) "$what begint nu" else "$what over $minutes\u00A0min"
         }
     }
 

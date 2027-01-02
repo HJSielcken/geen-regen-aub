@@ -2,8 +2,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="nl">
     <string name="home_title">Geen regen aub</string>
     <string name="home_loading">Regenradar ophalen…</string>
-    <string name="home_no_data">Nog geen regenverwachting</string>
     <string name="home_graph_title">Komende 2 uur</string>
+    <string name="home_outlook_title">Komende 12 uur</string>
+    <string name="home_outlook_legend">Hoogte: kans op regen. Kleur: hoeveel regen.</string>
+    <string name="home_advice_show">Toon in de grafiek</string>
     <string name="home_updated">Bijgewerkt %1$s</string>
     <string name="home_updated_ago">Bijgewerkt %1$d min geleden</string>
     <string name="home_stale">De radar loopt achter: dit is de laatst bekende verwachting.</string>

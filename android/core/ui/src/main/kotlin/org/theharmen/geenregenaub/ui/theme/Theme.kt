@@ -10,6 +10,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 
 /** Geen regen aub's own accent: a clear "dry sky" blue. Rain intensity scales from it. */
@@ -33,6 +34,19 @@ object GeenRegenColors {
     val HailModerate = Color(0xFFF5B914)
     val HailHeavy = Color(0xFFD78200)
 }
+
+/**
+ * What dry looks like: the advice and the dry gap on the graph. Like the rain's own colours these
+ * stay the same with wallpaper colours on; the web page has them as --dry, --on-dry and --dry-line.
+ */
+data class DryColors(val container: Color, val onContainer: Color, val line: Color)
+
+private val LightDry = DryColors(Color(0xFFC3ECD7), Color(0xFF0B3D2A), Color(0xFF1B7F56))
+private val DarkDry = DryColors(Color(0xFF1D4D39), Color(0xFFC3ECD7), Color(0xFF7FD3AB))
+
+/** [DryColors] for the theme on screen, light or dark. */
+@Composable
+fun dryColors(): DryColors = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) DarkDry else LightDry
 
 private val LightColors = lightColorScheme(
     primary = GeenRegenColors.Sky,

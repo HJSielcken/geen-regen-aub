@@ -93,9 +93,10 @@ object RainAlertPolicy {
 
 /** Dutch notification wording. */
 object AlertText {
-    fun title(minutesUntil: Long): String = when {
-        minutesUntil <= 2 -> "Het gaat zo regenen"
-        else -> "Regen over $minutesUntil minuten"
+    fun title(minutesUntil: Long, type: PrecipType = PrecipType.RAIN): String = when {
+        minutesUntil > 2 -> "${type.dutch.replaceFirstChar { it.uppercaseChar() }} over $minutesUntil minuten"
+        type == PrecipType.RAIN -> "Het gaat zo regenen"
+        else -> "Er valt zo ${type.dutch}"
     }
 
     fun body(rain: Verdict.RainLater, zone: ZoneId): String = VerdictText.dutch(rain, zone)

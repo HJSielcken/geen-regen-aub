@@ -32,20 +32,38 @@ function radarFrame(k: number): string {
   return canvas.toDataURL('image/png');
 }
 
+/**
+ * The demo's weather, picked with ?demo=…: each shows another answer at the top of the page.
+ * Runs of [steps of 5 minutes, mm/h]; the last one runs on to the end.
+ */
+const SCENES: Record<string, { rain: [number, number][]; type?: 'snow' | 'sleet' | 'hail'; dryDay?: boolean; old?: boolean }> = {
+  straks: { rain: [[10, 0], [1, 0.4], [1, 0.9], [1, 2.2], [2, 3.6], [1, 1.8], [1, 0.7], [20, 0.3]] },
+  gaatje: { rain: [[2, 2.4], [2, 3.2], [2, 1.1], [1, 0.3], [6, 0], [1, 0.8], [2, 6], [2, 9], [3, 4], [1, 2]] },
+  tweemaal: { rain: [[5, 0], [1, 0.8], [2, 5], [2, 12], [3, 3], [1, 0.5], [1, 0]] },
+  droog: { rain: [[1, 0]], dryDay: true },
+  avond: { rain: [[1, 0]] },
+  miezer: { rain: [[3, 0.4], [3, 0.7], [4, 0.3], [5, 0.6], [1, 0.4]] },
+  nat: { rain: [[6, 6], [5, 9], [1, 5]] },
+  sneeuw: { rain: [[8, 0], [2, 0.6], [1, 1.4]], type: 'snow' },
+  hagel: { rain: [[8, 0], [2, 6], [3, 12], [1, 0]], type: 'hail' },
+  oud: { rain: [[1, 0]], old: true },
+};
+const scene = SCENES[new URLSearchParams(location.search).get('demo') ?? ''] ?? SCENES.gaatje;
+
 function rain() {
-  const issued = Math.floor(Date.now() / 300_000) * 300_000 - 300_000;
-  // Dry, then a light shower with a short heavier burst, then dry again.
-  const values = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.15, 0.4, 0.9, 2.2, 3.6, 1.8, 0.7, 0.3, 0.12, 0, 0, 0, 0, 0, 0];
+  const issued = Math.floor(Date.now() / 300_000) * 300_000 - (scene.old ? 3600_000 : 0);
+  const values = scene.rain.flatMap(([steps, mm]) => Array<number>(steps).fill(mm));
+  while (values.length < 25) values.push(values[values.length - 1]);
   return {
     point: { lat: 52.09, lon: 5.12 },
     source: 'knmi',
     issued_at: new Date(issued).toISOString(),
     interval_minutes: 5,
     unit: 'mm/h',
-    series: values.map((v, i) => ({
+    series: values.slice(0, 25).map((v, i) => ({
       time: new Date(issued + i * 300_000).toISOString(),
       mm_per_hour: v,
-      type: v >= 0.1 ? 'rain' : null,
+      type: v >= 0.1 ? (scene.type ?? 'rain') : null,
     })),
     stale: false,
     attribution: 'Radardata: KNMI, CC BY 4.0 (demo)',
@@ -119,8 +137,9 @@ function weather() {
       temperature_2m: hours.map(temp),
       weather_code: hours.map((_, i) => codes[Math.floor(i / 3) % codes.length]),
       is_day: hours.map(isDay),
-      precipitation_probability: hours.map((_, i) => Math.round(50 + 45 * Math.sin(i / 5))),
-      precipitation: hours.map((_, i) => Math.max(0, Math.sin(i / 5)) * 1.2),
+      // Dry for some hours, then a wet spell; or next to nothing on a dry day.
+      precipitation_probability: hours.map((t) => (scene.dryDay ? 4 : Math.max(3, Math.round(85 * Math.sin((t - hour0) / 3600 / 3 - 1.6))))),
+      precipitation: hours.map((t) => (scene.dryDay ? 0 : Math.max(0, Math.sin((t - hour0) / 3600 / 3 - 1.6)) * 3)),
       wind_speed_10m: hours.map((_, i) => 14 + 8 * Math.sin(i / 7)),
       wind_direction_10m: hours.map((_, i) => (290 + i * 3) % 360),
     },

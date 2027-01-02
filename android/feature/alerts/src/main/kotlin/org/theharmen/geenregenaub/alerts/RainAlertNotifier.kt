@@ -35,7 +35,7 @@ object RainAlertNotifier {
     }
 
     fun notifyRain(context: Context, rain: Verdict.RainLater, minutesUntil: Long, zone: ZoneId = ZoneId.systemDefault()) {
-        post(context, AlertText.title(minutesUntil), AlertText.body(rain, zone))
+        post(context, AlertText.title(minutesUntil, rain.type), AlertText.body(rain, zone))
     }
 
     fun notifyTest(context: Context) {

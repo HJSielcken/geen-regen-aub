@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,8 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -62,17 +64,15 @@ import org.theharmen.geenregenaub.data.CachedForecast
 import org.theharmen.geenregenaub.data.FailureReason
 import org.theharmen.geenregenaub.data.LocationSettings
 import org.theharmen.geenregenaub.data.Place
+import org.theharmen.geenregenaub.data.isNear
 import org.theharmen.geenregenaub.data.isSameSpot
+import org.theharmen.geenregenaub.data.weather.CachedWeather
 import org.theharmen.geenregenaub.domain.ForecastSource
-import org.theharmen.geenregenaub.domain.Headline
 import org.theharmen.geenregenaub.domain.Intensity
 import org.theharmen.geenregenaub.domain.PrecipType
+import org.theharmen.geenregenaub.domain.RainAnswer
 import org.theharmen.geenregenaub.domain.RainForecast
-import org.theharmen.geenregenaub.domain.Verdict
-import org.theharmen.geenregenaub.domain.VerdictText
-import org.theharmen.geenregenaub.domain.dutch
-import org.theharmen.geenregenaub.domain.remainingAt
-import org.theharmen.geenregenaub.domain.verdict
+import org.theharmen.geenregenaub.domain.of
 import org.theharmen.geenregenaub.ui.theme.GeenRegenColors
 import org.theharmen.geenregenaub.ui.theme.GeenRegenTheme
 import java.time.Duration
@@ -97,6 +97,8 @@ fun HomeScreen(
     /** Extra cards at the bottom of the screen, e.g. the weather forecast summary. */
     bottomContent: @Composable () -> Unit = {},
     radarContent: @Composable (selectedTime: Instant?) -> Unit = {},
+    /** The weather forecast [bottomContent] shows, for the advice and the 12-hour outlook. */
+    weather: CachedWeather? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
@@ -140,6 +142,7 @@ fun HomeScreen(
         modifier = modifier,
         bottomContent = bottomContent,
         radarContent = radarContent,
+        weather = weather,
     )
 
     if (showPlaces) {
@@ -197,6 +200,7 @@ internal fun HomeContent(
     zone: ZoneId = ZoneId.systemDefault(),
     bottomContent: @Composable () -> Unit = {},
     radarContent: @Composable (selectedTime: Instant?) -> Unit = {},
+    weather: CachedWeather? = null,
 ) {
     Scaffold(modifier = modifier) { padding ->
         PullToRefreshBox(
@@ -230,7 +234,9 @@ internal fun HomeContent(
                 // The moment picked on the rain graph; the radar card below shows the same moment.
                 var selectedTime by remember { mutableStateOf<Instant?>(null) }
                 if (forecast != null) {
-                    ForecastSection(forecast, state.now, zone, selectedTime) { selectedTime = it }
+                    // Right after a change of place the weather can still be the old place's.
+                    val here = weather?.takeIf { it.place.isNear(forecast.place) }
+                    ForecastSection(forecast, here, state.now, zone, selectedTime) { selectedTime = it }
                 } else if (!needsPlace && (state.isRefreshing || !state.hasLoaded)) {
                     Loading()
                 }
@@ -414,34 +420,44 @@ internal fun Place.shortName(): String = name.substringBefore(',').trim()
 @Composable
 private fun ForecastSection(
     cached: CachedForecast,
+    weather: CachedWeather?,
     now: Instant,
     zone: ZoneId,
     selectedTime: Instant?,
     onSelectTime: (Instant?) -> Unit,
 ) {
-    val remaining = cached.forecast.remainingAt(now)
-    if (remaining == null) {
-        // Everything we have is in the past: say so instead of a stale verdict.
-        VerdictBlock(
-            headline = stringResource(R.string.home_no_data),
-            detail = updatedText(cached, now, zone),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        return
+    val answer = RainAnswer.of(cached.forecast, now, weather?.forecast, weather?.fetchedAt, zone)
+    val remaining = answer.remaining
+    val selectedIndex = selectedTime?.let { t ->
+        remaining?.intensities?.indices?.firstOrNull { remaining.timeOf(it).toJavaInstant() == t }
     }
-    val verdict = remaining.verdict()
-    val headline = Headline.dutch(verdict, now)
-    val detail = VerdictText.dutch(verdict, zone)
 
-    VerdictBlock(headline = headline, detail = detail, color = verdictColor(verdict))
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        VerdictBlock(
+            headline = answer.headline,
+            detail = answer.detail,
+            color = if (answer.isRain) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
+        answer.advice?.let { advice ->
+            val step = advice.step
+            AdviceBlock(
+                advice = advice,
+                selected = step != null && step == selectedIndex,
+                onToggle = if (step == null || remaining == null) {
+                    null
+                } else {
+                    { onSelectTime(if (step == selectedIndex) null else remaining.timeOf(step).toJavaInstant()) }
+                },
+                roomy = answer.isAllDry,
+            )
+        }
+    }
 
     if (cached.isDemo) Notice(stringResource(R.string.home_demo))
     if (cached.stale) Notice(stringResource(R.string.home_stale))
+    if (remaining == null) return
 
     val legendOpen = remember { mutableStateOf(false) }
-    val selectedIndex = selectedTime?.let { t ->
-        remaining.intensities.indices.firstOrNull { remaining.timeOf(it).toJavaInstant() == t }
-    }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth(),
@@ -449,7 +465,7 @@ private fun ForecastSection(
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GraphTitle(
-                    text = stringResource(R.string.home_graph_title),
+                    text = stringResource(if (answer.outlook != null) R.string.home_outlook_title else R.string.home_graph_title),
                     style = MaterialTheme.typography.titleSmall,
                     onInfo = { legendOpen.value = !legendOpen.value },
                     modifier = Modifier.weight(1f),
@@ -461,15 +477,31 @@ private fun ForecastSection(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            RainGraph(
-                forecast = remaining,
-                zone = zone,
-                summary = graphSummary(remaining, headline, detail),
-                modifier = Modifier.fillMaxWidth(),
-                selectedIndex = selectedIndex,
-                onSelect = { i -> onSelectTime(i?.let { remaining.timeOf(it).toJavaInstant() }) },
-                legendOpen = legendOpen,
-            )
+            // Both graphs are equally high, so the page stays put when the weather comes in.
+            Crossfade(answer.outlook != null, animationSpec = tween(FADE_MS), label = "graph") { showOutlook ->
+                val outlook = answer.outlook
+                if (showOutlook && outlook != null) {
+                    OutlookGraph(
+                        hours = outlook,
+                        dryHours = answer.dryHours,
+                        zone = zone,
+                        summary = answer.advice?.spoken.orEmpty(),
+                        legendOpen = legendOpen,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    RainGraph(
+                        forecast = remaining,
+                        zone = zone,
+                        summary = graphSummary(remaining, answer.headline, answer.detail),
+                        modifier = Modifier.fillMaxWidth(),
+                        selectedIndex = selectedIndex,
+                        onSelect = { i -> onSelectTime(i?.let { remaining.timeOf(it).toJavaInstant() }) },
+                        legendOpen = legendOpen,
+                        gaps = answer.advice?.gaps.orEmpty(),
+                    )
+                }
+            }
         }
     }
 }
@@ -479,28 +511,22 @@ private fun VerdictBlock(headline: String, detail: String, color: Color) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(top = 24.dp, bottom = 8.dp)
+            .padding(top = 16.dp)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {
         Text(
             text = headline,
-            style = MaterialTheme.typography.displayMedium,
+            style = MaterialTheme.typography.displaySmall,
             fontWeight = FontWeight.SemiBold,
             color = color,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             text = detail,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-@Composable
-private fun verdictColor(verdict: Verdict): Color = when (verdict) {
-    is Verdict.Dry -> MaterialTheme.colorScheme.onSurface
-    is Verdict.RainingNow, is Verdict.RainLater -> MaterialTheme.colorScheme.primary
 }
 
 @Composable
@@ -539,15 +565,25 @@ private fun Notice(text: String) {
     }
 }
 
+/** As high as the answer that comes (verdict, advice and graph), so nothing jumps. */
 @Composable
 private fun Loading() {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(top = 48.dp),
+    Spacer(Modifier.height(160.dp))
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-        Spacer(Modifier.width(12.dp))
-        Text(stringResource(R.string.home_loading), style = MaterialTheme.typography.titleMedium)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(270.dp),
+        ) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(R.string.home_loading), style = MaterialTheme.typography.titleMedium)
+        }
     }
 }
 

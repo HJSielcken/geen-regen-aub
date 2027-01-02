@@ -126,6 +126,8 @@ class ParsingTest {
         val a = Place("Utrecht, Utrecht, Utrecht", 52.09074, 5.10547, isCurrentLocation = false)
         assertTrue(a.isSameSpot(a.copy(name = "Thuis")))
         assertTrue(!a.isSameSpot(a.copy(lat = 52.1)))
+        assertTrue(a.isNear(a.copy(lat = a.lat + 0.02)))
+        assertTrue(!a.isNear(a.copy(lon = a.lon + 0.1)))
     }
 
     @Test
