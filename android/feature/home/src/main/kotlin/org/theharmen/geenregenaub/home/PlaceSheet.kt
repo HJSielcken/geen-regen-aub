@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,12 +25,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -155,6 +160,13 @@ internal fun PlaceSheet(
                     modifier = Modifier.clickable(onClick = onPickOnMap),
                 )
             }
+            // What is found comes under the field, where the keyboard is: bring the field up to the top.
+            val field = remember { BringIntoViewRequester() }
+            LaunchedEffect(results) {
+                if (results == SearchResults.Idle) return@LaunchedEffect
+                repeat(2) { withFrameNanos { } }
+                field.bringIntoView(Rect(0f, 0f, 1f, 10_000f))
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
@@ -163,6 +175,7 @@ internal fun PlaceSheet(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
                 modifier = Modifier
+                    .bringIntoViewRequester(field)
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 4.dp),
             )
