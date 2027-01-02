@@ -45,12 +45,16 @@ data class OutsideAdvice(
             fun at(time: Instant) = if (isExact(time)) clock(time) else "rond ${clock(time)}"
 
             val gaps = gaps(dry, remaining.step)
-            val current = gaps.firstOrNull()?.takeIf { it.first == 0 }
+            // The step that holds now has partly passed: enough of the gap must be left.
+            val current = gaps.firstOrNull()?.takeIf { it.first == 0 && remaining.timeOf(it.last + 1) - now >= MIN_GAP }
             val later = gaps.firstOrNull { it.first > 0 }
 
             val firstWet = dry.indexOf(false)
-            val spell = firstWet until (dry.drop(firstWet).indexOf(true).takeIf { it >= 0 }?.plus(firstWet) ?: dry.size)
-            val hail = spell.firstOrNull { remaining.typeAt(it) == PrecipType.HAIL }
+            /** The first hail in the shower that starts at step [start], or null. */
+            fun hailFrom(start: Int) = (start until dry.size).takeWhile { !dry[it] }.firstOrNull { remaining.typeAt(it) == PrecipType.HAIL }
+            /** What the shower at [start] brings when there is hail in it: "hagel", "regen en hagel". */
+            fun withHail(start: Int) = remaining.typeAt(start).let { if (it == PrecipType.HAIL) it.dutch else "${it.dutch} en hagel" }
+            val hail = hailFrom(firstWet)
 
             if (current != null) {
                 val rainAt = remaining.timeOf(current.last + 1)
@@ -63,7 +67,7 @@ data class OutsideAdvice(
                 }
                 return when {
                     hail != null -> OutsideAdvice(
-                        "${howLong.replaceFirstChar { it.uppercaseChar() }} droog, daarna hagel.",
+                        "${howLong.replaceFirstChar { it.uppercaseChar() }} droog, daarna ${withHail(firstWet)}.",
                         isDry = true,
                         gaps = listOf(current),
                         step = current.last,
@@ -88,21 +92,35 @@ data class OutsideAdvice(
                     return OutsideAdvice(text, isDry = true, gaps = listOf(later), step = later.first)
                 }
                 val end = remaining.timeOf(later.last + 1)
+                val next = later.last + 1
+                val then = if (hailFrom(next) != null) ", daarna ${withHail(next)}." else ""
                 val text: String
                 val spoken: String
                 if (isExact(start)) {
-                    text = "Droog gaatje: $from – ${clock(end)}"
-                    spoken = "Droog gaatje van $from tot ${clock(end)}"
+                    text = "Droog gaatje: $from – ${clock(end)}$then"
+                    spoken = "Droog gaatje van $from tot ${clock(end)}$then"
                 } else {
-                    text = "Droog gaatje rond $from, zo'n ${(end - start).inWholeMinutes} min."
+                    text = "Droog gaatje rond $from, zo'n ${(end - start).inWholeMinutes} min${then.ifEmpty { "." }}"
                     spoken = text
                 }
                 return OutsideAdvice(text, isDry = true, gaps = listOf(later), step = later.first, spoken = spoken)
             }
-            return OutsideAdvice(withoutGap(remaining, now, weather, clock), isDry = false)
+            return OutsideAdvice(withoutGap(remaining, dry, now, weather, clock), isDry = false)
         }
 
-        private fun withoutGap(f: RainForecast, now: Instant, weather: List<WeatherHour>, clock: (Instant) -> String): String {
+        private fun withoutGap(
+            f: RainForecast,
+            dry: List<Boolean>,
+            now: Instant,
+            weather: List<WeatherHour>,
+            clock: (Instant) -> String,
+        ): String {
+            // A break too short to use, but the verdict says "tot 14:30", so say what comes after it.
+            val pause = dry.indexOf(true)
+            if (pause > 0) {
+                val next = (pause until dry.size).first { !dry[it] }
+                return "Heel even droog rond ${clock(f.timeOf(pause))}, daarna weer ${f.typeAt(next).dutch}."
+            }
             val types = f.typesFalling()
             if (f.intensities.max() < DRIZZLE_BELOW && types.size == 1) {
                 val rains = f.intensities.first() >= DEFAULT_THRESHOLD_MM_PER_HOUR
@@ -114,6 +132,10 @@ data class OutsideAdvice(
                     PrecipType.SNOW -> return if (rains) "Het blijft licht sneeuwen." else "Het gaat licht sneeuwen."
                     PrecipType.SLEET, PrecipType.HAIL -> Unit
                 }
+            }
+            if (dry.first()) {
+                val left = Headline.minutesUntil(now, f.timeOf(dry.indexOf(false)))
+                return if (f.source == ForecastSource.KNMI && left > 0) "Nog maar $left min droog." else "Nog maar even droog."
             }
             // The driest quarter of an hour, when it is clearly better than right now.
             val quarters = f.intensities.windowed(3) { it.average() }
@@ -139,7 +161,7 @@ data class OutsideAdvice(
             WeatherCondition.UNKNOWN,
         )
 
-        /** Runs of dry steps of at least [MIN_GAP]. */
+        /** Runs of dry steps of at least [MIN_GAP], or that end the forecast: those may well last. */
         private fun gaps(dry: List<Boolean>, step: Duration): List<IntRange> {
             val runs = mutableListOf<IntRange>()
             var start = -1
@@ -147,7 +169,7 @@ data class OutsideAdvice(
                 val isDry = i < dry.size && dry[i]
                 if (isDry && start < 0) start = i
                 if (!isDry && start >= 0) {
-                    if (step * (i - start) >= MIN_GAP) runs += start until i
+                    if (step * (i - start) >= MIN_GAP || (i == dry.size && start > 0)) runs += start until i
                     start = -1
                 }
             }

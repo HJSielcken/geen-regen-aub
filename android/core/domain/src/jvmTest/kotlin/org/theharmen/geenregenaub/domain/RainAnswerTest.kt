@@ -54,7 +54,7 @@ class RainAnswerTest {
     @Test
     fun `the advice counts the same minutes as the headline`() {
         val a = answer(forecast(steps(8 to 0.0, 1 to 3.0)), now = issued + 7.minutes)
-        assertEquals("Regen over 33 min", a.headline)
+        assertEquals("Regen over 33\u00A0min", a.headline)
         assertEquals("Ga nu: nog 33 min droog.", a.advice!!.text)
         assertEquals(listOf(0..6), a.advice.gaps)
     }
@@ -86,10 +86,25 @@ class RainAnswerTest {
 
     @Test
     fun `ten minutes is no gap, fifteen is`() {
-        assertEquals("Geen droog gaatje. Minst nat rond 14:30.", advice(6 to 3.0, 2 to 0.0, 1 to 3.0).text)
+        assertEquals("Heel even droog rond 14:30, daarna weer regen.", advice(6 to 3.0, 2 to 0.0, 1 to 3.0).text)
         assertEquals("Droog gaatje: 14:30 – 14:45", advice(6 to 3.0, 3 to 0.0, 1 to 3.0).text)
         // Ten dry minutes now is not enough to go; the gap after the shower is.
         assertEquals("Wacht even: vanaf 14:30 droog.", advice(2 to 0.0, 4 to 3.0, 1 to 0.0).text)
+    }
+
+    @Test
+    fun `dry at the end counts, however short`() {
+        assertEquals("Wacht even: rond 15:55 wordt het droog.", advice(23 to 3.0, 2 to 0.0).text)
+    }
+
+    @Test
+    fun `a gap that has nearly passed is no reason to go`() {
+        val f = forecast(steps(3 to 0.0, 1 to 3.0))
+        assertEquals("Ga nu: nog 15 min droog.", answer(f).advice!!.text)
+        val late = answer(f, now = issued + 4.minutes)
+        assertEquals("Regen over 11\u00A0min", late.headline)
+        assertEquals("Nog maar 11 min droog.", late.advice!!.text)
+        assertEquals(emptyList<IntRange>(), late.advice.gaps)
     }
 
     @Test
@@ -118,10 +133,24 @@ class RainAnswerTest {
         assertEquals("Lichte sneeuw houdt voorlopig aan", snow.detail)
         assertEquals("Het blijft licht sneeuwen.", snow.advice!!.text)
         val later = answer(forecast(steps(8 to 0.0, 1 to 3.0), PrecipType.HAIL))
-        assertEquals("Hagel over 40 min", later.headline)
+        assertEquals("Hagel over 40\u00A0min", later.headline)
         assertEquals("Nog 40 min droog, daarna hagel.", later.advice!!.text)
         assertEquals("Hagel rond 14:10. Blijf even binnen.", answer(forecast(steps(2 to 0.0, 1 to 3.0), PrecipType.HAIL)).advice!!.text)
-        assertEquals("Natte sneeuw over 40 min", answer(forecast(steps(8 to 0.0, 1 to 3.0), PrecipType.SLEET)).headline)
+        assertEquals("Natte sneeuw over 40\u00A0min", answer(forecast(steps(8 to 0.0, 1 to 3.0), PrecipType.SLEET)).headline)
+    }
+
+    @Test
+    fun `hail inside or after a longer shower`() {
+        fun types(vararg runs: Pair<Int, PrecipType?>) = runs.flatMap { (n, t) -> List(n) { t } }
+        val rain = PrecipType.RAIN
+        val hail = PrecipType.HAIL
+        val later = forecast(steps(4 to 0.0, 1 to 4.0)).copy(types = types(4 to null, 8 to rain, 13 to hail))
+        assertEquals("Nog 20 min droog, daarna regen en hagel.", answer(later).advice!!.text)
+        val short = answer(forecast(steps(1 to 4.0)).copy(types = types(1 to hail, 24 to rain)))
+        assertEquals("Het hagelt nu", short.headline)
+        assertEquals("Regen houdt voorlopig aan", short.detail)
+        val after = forecast(steps(4 to 4.0, 3 to 0.0, 1 to 4.0)).copy(types = types(4 to rain, 3 to null, 18 to hail))
+        assertEquals("Droog gaatje: 14:20 – 14:35, daarna hagel.", answer(after).advice!!.text)
     }
 
     @Test
@@ -140,6 +169,24 @@ class RainAnswerTest {
         assertNull(old.advice)
         assertNull(old.remaining)
         assertNull(answer(forecast(listOf(0.0, 0.0, 0.0, 3.0, 3.0))).advice)
+    }
+
+    @Test
+    fun `any forecast gets an answer, and every shaded step is dry`() {
+        val random = kotlin.random.Random(1)
+        repeat(2_000) {
+            var wet = random.nextBoolean()
+            val values = List(25) {
+                if (random.nextInt(4) == 0) wet = !wet
+                if (wet) random.nextDouble(0.1, 12.0) else random.nextDouble(0.0, 0.1)
+            }
+            val types = values.map { PrecipType.entries.random(random) }
+            val f = RainForecast(issued, 5.minutes, values, ForecastSource.entries.random(random), types)
+            val a = answer(f, now = issued + random.nextInt(0, 60).minutes)
+            val rest = a.remaining ?: return@repeat
+            for (i in a.advice?.gaps.orEmpty().flatten()) assertTrue(rest.intensities[i] < DEFAULT_THRESHOLD_MM_PER_HOUR)
+            a.advice?.step?.let { assertTrue(it in rest.intensities.indices) }
+        }
     }
 
     // --- All dry: the 12-hour outlook ---
@@ -164,9 +211,15 @@ class RainAnswerTest {
         assertEquals("Droog tot minstens 16:05 · de was kan buiten", chance.detail)
         assertEquals(4, chance.dryHours)
         val rain = answer(dry, weather = hours { hour(it, probability = if (it >= 11) 80 else 5, mm = 2.84) })
-        assertEquals("Droog tot een uur of 12, daarna regen.", rain.advice!!.text)
+        assertEquals("Droog tot een uur of 12, daarna waarschijnlijk regen.", rain.advice!!.text)
         assertEquals("00:00 · 80% kans · 2,8 mm", rain.outlook!![10].readout(::clock))
         assertEquals("15:00 · droog", rain.outlook[1].readout(::clock))
+    }
+
+    @Test
+    fun `a wet spell is judged by more than its first hour`() {
+        val building = hours { hour(it, probability = listOf(5, 5, 5, 5, 5, 35, 60, 80).getOrElse(it) { 80 }, mm = 1.0) }
+        assertEquals("Droog tot een uur of 6, daarna waarschijnlijk regen.", answer(dry, weather = building).advice!!.text)
     }
 
     @Test

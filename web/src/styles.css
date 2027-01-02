@@ -158,7 +158,8 @@ input { font: inherit; color: inherit; }
 .graph .marker circle.hole { fill: var(--card); }
 /* The band labels sit inside the graph, just above their lines at the right, so the graph has the full width. */
 .bands { position: absolute; top: 0; right: 0; pointer-events: none; font-size: 11px; font-weight: 500; color: var(--muted); }
-.bands span { position: absolute; right: 0; line-height: 16px; white-space: nowrap; }
+/* The halo keeps them readable over light snow and dark showers alike. */
+.bands span { position: absolute; right: 0; line-height: 16px; white-space: nowrap; text-shadow: 0 0 3px var(--card), 0 0 3px var(--card); }
 .graph-axis { position: relative; height: 14px; line-height: 14px; margin-top: 6px; font-size: 11px; font-weight: 500; color: var(--muted); }
 /* Each time under its own step; the first and last stay inside the graph. */
 .graph-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
@@ -180,10 +181,10 @@ input { font: inherit; color: inherit; }
 }
 .legend-note { margin: 0; font-size: 12px; color: var(--muted); }
 .legend-row { display: flex; align-items: center; }
-.legend-row span { width: 84px; flex: none; }
+.legend-row span { width: 96px; flex: none; }
 .legend-bar { flex: 1; display: flex; height: 10px; border-radius: 5px; overflow: hidden; }
 .legend-bar i { flex: 1; }
-.legend-scale { display: flex; padding-left: 84px; font-size: 11px; color: var(--muted); }
+.legend-scale { display: flex; padding-left: 96px; font-size: 11px; color: var(--muted); }
 .legend-scale span { flex: 1; white-space: nowrap; }
 
 /* The radar preview: a small looping map with the frame's time; a tap opens the full map. */

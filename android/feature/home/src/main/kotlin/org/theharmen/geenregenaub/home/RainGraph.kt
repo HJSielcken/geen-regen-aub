@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -266,11 +268,14 @@ fun RainGraph(
 /** "zwaar" and "matig" just above their dashed lines and "licht" just above the baseline, at the right. */
 @Composable
 private fun BoxScope.BandLabels(scaleTop: Double, color: Color, graphHeight: Dp) {
+    // The halo keeps them readable over light snow and dark showers alike.
+    val halo = Shadow(MaterialTheme.colorScheme.surfaceContainerLow, blurRadius = with(LocalDensity.current) { 3.dp.toPx() })
+    val style = MaterialTheme.typography.labelSmall.copy(shadow = halo)
     for (band in Intensity.entries.drop(1)) {
         val frac = 1f - (ln(1 + band.minMmPerHour) / ln(1 + scaleTop)).toFloat()
         Text(
             text = if (band == Intensity.HEAVY) "zwaar" else "matig",
-            style = MaterialTheme.typography.labelSmall,
+            style = style,
             color = color,
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -279,7 +284,7 @@ private fun BoxScope.BandLabels(scaleTop: Double, color: Color, graphHeight: Dp)
     }
     Text(
         "licht",
-        style = MaterialTheme.typography.labelSmall,
+        style = style,
         color = color,
         modifier = Modifier
             .align(Alignment.TopEnd)
@@ -326,12 +331,12 @@ internal fun AxisLabels(labels: List<Pair<Float, String>>) {
     }
 }
 
-/** "droog", measured once for the graphs that shade a dry stretch. */
+/** The label of a dry stretch, measured once for the graphs that shade a dry stretch. */
 @Composable
-internal fun rememberGapLabel(dry: DryColors): TextLayoutResult {
+internal fun rememberGapLabel(dry: DryColors, text: String = "droog"): TextLayoutResult {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelMedium.copy(color = dry.onContainer, fontWeight = FontWeight.SemiBold)
-    return remember(measurer, style) { measurer.measure("droog", style) }
+    return remember(measurer, style, text) { measurer.measure(text, style) }
 }
 
 internal fun DrawScope.drawDryBand(band: ClosedFloatingPointRange<Float>, dry: DryColors, alpha: Float = 1f) {

@@ -170,7 +170,7 @@ private fun ClassBar(colors: List<Color>, modifier: Modifier) {
 /** 0.1 -> "0,1", 20.0 -> "20". */
 private fun mmLabel(mm: Double): String = if (mm < 1) mm.toString().replace('.', ',') else mm.toInt().toString()
 
-private val LABEL_WIDTH = 84.dp
+private val LABEL_WIDTH = 96.dp
 private const val LEGEND_LABEL = "Kleuren uitleggen"
 private const val MARK_ID = "legend-info"
 

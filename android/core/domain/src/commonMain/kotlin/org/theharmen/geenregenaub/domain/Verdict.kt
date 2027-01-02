@@ -14,6 +14,8 @@ sealed interface Verdict {
         val until: Instant?,
         /** What falls: the type at the start of the spell. */
         val type: PrecipType = PrecipType.RAIN,
+        /** What falls for most of the spell. */
+        val mainType: PrecipType = type,
     ) : Verdict
 
     /** Rain starts later inside the window. */
@@ -23,6 +25,8 @@ sealed interface Verdict {
         val duration: Duration?,
         /** What falls: the type at the start of the spell. */
         val type: PrecipType = PrecipType.RAIN,
+        /** What falls for most of the spell. */
+        val mainType: PrecipType = type,
     ) : Verdict
 }
 
@@ -36,13 +40,15 @@ fun RainForecast.verdict(thresholdMmPerHour: Double = DEFAULT_THRESHOLD_MM_PER_H
 
     val endExclusive = (first until intensities.size).firstOrNull { intensities[it] < thresholdMmPerHour }
     val spell = intensities.subList(first, endExclusive ?: intensities.size)
+    val types = spell.indices.map { typeAt(first + it) }
+    val mainType = types.groupingBy { it }.eachCount().maxBy { it.value }.key
     val intensity = Intensity.of(spell.max()) ?: Intensity.LIGHT
     val end = endExclusive?.let { timeOf(it) }
 
     return if (first == 0) {
-        Verdict.RainingNow(intensity, end, typeAt(first))
+        Verdict.RainingNow(intensity, end, types.first(), mainType)
     } else {
-        Verdict.RainLater(timeOf(first), intensity, end?.let { it - timeOf(first) }, typeAt(first))
+        Verdict.RainLater(timeOf(first), intensity, end?.let { it - timeOf(first) }, types.first(), mainType)
     }
 }
 
@@ -56,12 +62,12 @@ object VerdictText {
         is Verdict.Dry -> "Droog de komende ${window(verdict.window)}"
         is Verdict.RainingNow ->
             if (verdict.until == null) {
-                "${noun(verdict.intensity, verdict.type)} houdt voorlopig aan"
+                "${noun(verdict.intensity, verdict.mainType)} houdt voorlopig aan"
             } else {
-                "${noun(verdict.intensity, verdict.type)} tot ${clock(verdict.until)}"
+                "${noun(verdict.intensity, verdict.mainType)} tot ${clock(verdict.until)}"
             }
         is Verdict.RainLater -> buildString {
-            append("${noun(verdict.intensity, verdict.type)} vanaf ${clock(verdict.startsAt)}")
+            append("${noun(verdict.intensity, verdict.mainType)} vanaf ${clock(verdict.startsAt)}")
             verdict.duration?.let { append(", ongeveer ${it.inWholeMinutes} min") }
         }
     }

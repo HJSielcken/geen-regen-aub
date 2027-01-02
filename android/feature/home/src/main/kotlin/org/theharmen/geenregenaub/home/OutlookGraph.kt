@@ -67,9 +67,11 @@ internal fun OutlookGraph(
     val guide = MaterialTheme.colorScheme.outlineVariant
     val dry = dryColors()
     val gapLabel = rememberGapLabel(dry)
+    val longLabel = rememberGapLabel(dry, "waarschijnlijk droog")
     val measurer = rememberTextMeasurer()
     val guideStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
-    val guides = remember(measurer, guideStyle) { listOf(50, 100).map { it to measurer.measure("$it%", guideStyle) } }
+    // A scale with nothing on it says nothing.
+    val guides = remember(measurer, guideStyle, hours) { (if (hours.all { it.isDry }) emptyList() else listOf(50, 100)).map { it to measurer.measure("$it%", guideStyle) } }
 
     Box(modifier) {
         Column(Modifier.alpha(if (legendOpen.value) 0f else 1f)) {
@@ -141,7 +143,9 @@ internal fun OutlookGraph(
                 drawLine(outline, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
                 if (dryHours > 0) {
                     drawDryLine(dryBand, dry)
-                    drawGapLabel(gapLabel, dryBand, top = size.height / 2 - 36.dp.toPx())
+                    // Further ahead than the radar sees, dry is a forecast.
+                    val label = if (dryBand.endInclusive >= longLabel.size.width + 16.dp.toPx()) longLabel else gapLabel
+                    drawGapLabel(label, dryBand, top = size.height / 2 - 36.dp.toPx())
                 }
             }
             Spacer(Modifier.height(6.dp))

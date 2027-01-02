@@ -8,6 +8,8 @@ import { GAP_LABEL_WIDTH, useWidth } from './RainGraph';
 const H = 180;
 /** Px per percent: 100% leaves room for its label under the top. */
 const PER_PERCENT = 1.6;
+/** Room for "waarschijnlijk droog": further ahead than the radar sees, dry is a forecast. */
+const LONG_LABEL_WIDTH = 150;
 
 /** The radar's colour class for an hour's rain; a chance without an amount gets the lightest. */
 const colorOf = (bar: OutlookBar) =>
@@ -41,6 +43,9 @@ export function OutlookGraph({ bars, dryHours, summary, legendOpen, onLegendOpen
   useEffect(() => setSelected(null), [startMs]);
   const W = Math.max(width, 1);
   const slot = W / bars.length;
+  // A scale with nothing on it says nothing.
+  const guides = bars.every((bar) => bar.isDry) ? [] : [50, 100];
+  const dryWidth = dryHours * slot;
 
   const indexAt = (event: PointerEvent) => {
     const rect = (event.currentTarget as Element).getBoundingClientRect();
@@ -76,9 +81,9 @@ export function OutlookGraph({ bars, dryHours, summary, legendOpen, onLegendOpen
           >
             {/* The whole drawing takes the pointer, not only the bars. */}
             <rect width={W} height={H} fill="transparent" />
-            {dryHours > 0 && <rect class="gap" width={dryHours * slot} height={H} />}
+            {dryHours > 0 && <rect class="gap" width={dryWidth} height={H} />}
             {selected !== null && <rect class="slot" x={selected * slot} width={slot} height={H} rx="4" />}
-            {[50, 100].map((percent) => (
+            {guides.map((percent) => (
               <>
                 <line class="guide" x1="0" x2={W} y1={H - percent * PER_PERCENT} y2={H - percent * PER_PERCENT} />
                 <text class="guide-label" x="0" y={H - percent * PER_PERCENT - 4}>
@@ -96,10 +101,10 @@ export function OutlookGraph({ bars, dryHours, summary, legendOpen, onLegendOpen
             <line class="baseline" x1="0" x2={W} y1={H} y2={H} />
             {dryHours > 0 && (
               <>
-                <line class="gap-line" x1="0" x2={dryHours * slot} y1={H - 2} y2={H - 2} />
-                {dryHours * slot >= GAP_LABEL_WIDTH && (
-                  <text class="gap-label" x={(dryHours * slot) / 2} y={H / 2 - 24} text-anchor="middle">
-                    droog
+                <line class="gap-line" x1="0" x2={dryWidth} y1={H - 2} y2={H - 2} />
+                {dryWidth >= GAP_LABEL_WIDTH && (
+                  <text class="gap-label" x={dryWidth / 2} y={H / 2 - 24} text-anchor="middle">
+                    {dryWidth >= LONG_LABEL_WIDTH ? 'waarschijnlijk droog' : 'droog'}
                   </text>
                 )}
               </>

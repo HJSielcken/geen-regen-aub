@@ -77,12 +77,15 @@ object RainOutlook {
         val wet = hours.getOrNull(dryHours(hours))
             ?: return "Blijft de komende $HOURS uur waarschijnlijk droog."
         val what = if (wet.snow) "sneeuw" else "regen"
-        val likely = wet.probability >= LIKELY_PERCENT && wet.mm >= WET_MM
+        // A wet spell builds up: its first hour alone would understate it.
+        val from = dryHours(hours)
+        val likely = hours.subList(from, minOf(from + 3, hours.size)).any { it.probability >= LIKELY_PERCENT && it.mm >= WET_MM }
+        val chance = if (likely) "waarschijnlijk" else "kans op"
         if (wet.start <= radarUntil) {
-            return "Na ${clock(radarUntil)} ${if (likely) "waarschijnlijk" else "kans op"} $what."
+            return "Na ${clock(radarUntil)} $chance $what."
         }
         val hour = hourOf(wet.start) % 12
-        return "Droog tot een uur of ${if (hour == 0) 12 else hour}, daarna ${if (likely) "" else "kans op "}$what."
+        return "Droog tot een uur of ${if (hour == 0) 12 else hour}, daarna $chance $what."
     }
 
     /** Good drying weather for the next four hours: light, dry, not cold, not stormy, no fog. */
