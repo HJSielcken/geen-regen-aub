@@ -78,16 +78,16 @@ class RainAnswerTest {
     @Test
     fun `a gap between two showers`() {
         val a = advice(6 to 3.0, 5 to 0.0, 1 to 3.0)
-        assertEquals("Droog gaatje: 14:30 – 14:55", a.text)
-        assertEquals("Droog gaatje van 14:30 tot 14:55", a.spoken)
+        assertEquals("Even droog: 14:30 – 14:55", a.text)
+        assertEquals("Even droog van 14:30 tot 14:55", a.spoken)
         assertEquals(listOf(6..10), a.gaps)
-        assertEquals("Droog gaatje rond 15:10, zo'n 15 min.", advice(14 to 3.0, 3 to 0.0, 1 to 3.0).text)
+        assertEquals("Even droog rond 15:10, zo'n 15 min.", advice(14 to 3.0, 3 to 0.0, 1 to 3.0).text)
     }
 
     @Test
     fun `ten minutes is no gap, fifteen is`() {
         assertEquals("Heel even droog rond 14:30, daarna weer regen.", advice(6 to 3.0, 2 to 0.0, 1 to 3.0).text)
-        assertEquals("Droog gaatje: 14:30 – 14:45", advice(6 to 3.0, 3 to 0.0, 1 to 3.0).text)
+        assertEquals("Even droog: 14:30 – 14:45", advice(6 to 3.0, 3 to 0.0, 1 to 3.0).text)
         // Ten dry minutes now is not enough to go; the gap after the shower is.
         assertEquals("Wacht even: vanaf 14:30 droog.", advice(2 to 0.0, 4 to 3.0, 1 to 0.0).text)
     }
@@ -111,13 +111,13 @@ class RainAnswerTest {
     fun `no gap`() {
         val wet = forecast(steps(1 to 3.0))
         fun text(weather: List<WeatherHour>) = answer(wet, weather = weather).advice!!.text
-        assertEquals("Voorlopig geen droog gaatje.", text(emptyList()))
-        assertEquals("Voorlopig geen droog gaatje.", text(hours { hour(it, probability = 60) }))
+        assertEquals("Voorlopig niet droog.", text(emptyList()))
+        assertEquals("Voorlopig niet droog.", text(hours { hour(it, probability = 60) }))
         // Dry after the radar's 16:05, two hours in a row: not the single dry hour at 17:00.
         val later = hours { hour(it, probability = if (it == 3 || it >= 5) 10 else 60) }
-        assertEquals("Voorlopig geen droog gaatje. Waarschijnlijk droog vanaf een uur of 7.", text(later))
+        assertEquals("Voorlopig niet droog. Waarschijnlijk droog vanaf een uur of 7.", text(later))
         val dip = advice(8 to 6.0, 4 to 1.5, 1 to 5.0)
-        assertEquals("Geen droog gaatje. Minst nat rond 14:45.", dip.text)
+        assertEquals("Voorlopig niet droog. Minst nat rond 14:45.", dip.text)
         assertFalse(dip.isDry)
         assertNull(dip.step)
     }
@@ -156,7 +156,7 @@ class RainAnswerTest {
         assertEquals("Het hagelt nu", short.headline)
         assertEquals("Regen houdt voorlopig aan", short.detail)
         val after = forecast(steps(4 to 4.0, 3 to 0.0, 1 to 4.0)).copy(types = types(4 to rain, 3 to null, 18 to hail))
-        assertEquals("Droog gaatje: 14:20 – 14:35, daarna hagel.", answer(after).advice!!.text)
+        assertEquals("Even droog: 14:20 – 14:35, daarna hagel.", answer(after).advice!!.text)
     }
 
     @Test
