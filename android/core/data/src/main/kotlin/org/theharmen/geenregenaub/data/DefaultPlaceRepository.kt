@@ -65,4 +65,8 @@ internal class DefaultPlaceRepository(
     override suspend fun removeFavorite(place: Place) {
         store.updateFavorites { current -> current.filterNot { it.isSameSpot(place) } }
     }
+
+    override val ride: Flow<RideChoice> = store.ride
+
+    override suspend fun saveRide(ride: RideChoice) = store.saveRide(ride)
 }

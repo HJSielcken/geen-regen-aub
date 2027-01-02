@@ -202,6 +202,38 @@ input { font: inherit; color: inherit; }
 .legend-scale b { width: 96px; flex: none; font-weight: inherit; }
 .legend-scale span { flex: 1; white-space: nowrap; }
 
+/* Het droge ritje: where to, and when to leave (RideCard in the app). */
+.ride-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: none; text-align: left; border-radius: var(--radius); }
+.ride-icon { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--card-high); color: var(--muted); transition: background 200ms; }
+.ride-icon.dry { background: var(--dry); color: var(--on-dry); }
+.ride-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 20px; }
+.ride-words strong { font-size: 16px; line-height: 22px; font-weight: 600; text-wrap: balance; }
+/* A long name gives way, the minutes don't. */
+.ride-label { display: flex; white-space: nowrap; }
+.ride-label span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ride-head > .glyph { color: var(--muted); transition: transform 200ms; }
+.ride-head > .glyph.up { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .ride-icon, .ride-head > .glyph { transition: none; } }
+.ride-more { padding: 0 16px 12px; font-size: 14px; line-height: 20px; }
+.ride-more p { margin: 0 0 8px; }
+.ride-more p.small { margin: 4px 0 0; }
+.ride-chart-room { height: 116px; }
+.ride-actions { display: flex; align-items: center; margin-top: 4px; }
+.ride-actions .grow { flex: 1; }
+.ride-action { min-height: 48px; padding: 0 8px; border: 0; background: none; color: var(--primary); font-size: 14px; font-weight: 500; }
+.ride-modes { display: flex; height: 32px; padding: 2px; border-radius: 16px; background: var(--card-high); }
+.ride-modes label { position: relative; display: grid; place-items: center; padding: 0 12px; border-radius: 14px; font-weight: 500; color: var(--muted); cursor: pointer; }
+.ride-modes label.on { background: var(--bg); color: var(--text); }
+.ride-modes input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.ride-modes label:focus-within:has(:focus-visible) { outline: 2px solid var(--primary); }
+.ride-search { padding: 12px 8px 8px 16px; }
+.ride-field { display: flex; align-items: center; gap: 4px; }
+.ride-field input { flex: 1; min-width: 0; height: 48px; padding: 0 16px; border: 0; border-radius: 24px; background: var(--card-high); font-size: 16px; }
+.ride-field input::-webkit-search-cancel-button { display: none; }
+.ride-search ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.ride-search li button { width: 100%; min-height: 48px; padding: 4px 16px; border: 0; background: none; text-align: left; }
+.ride-search li .clear { color: var(--primary); font-weight: 500; }
+
 /* The radar preview: a small looping map with the frame's time; a tap opens the full map. */
 .map-preview { position: relative; height: 220px; overflow: hidden; border-radius: 16px; }
 .map-preview .map { position: absolute; inset: 0; }

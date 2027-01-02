@@ -22,6 +22,7 @@ import { PlacePicker } from './PlacePicker';
 import { rememberPlace } from './recent';
 import { RadarFullMap, RadarPreview } from './RadarMap';
 import { RainGraph } from './RainGraph';
+import { RideCard } from './RideCard';
 import { WeatherFooter, WeatherView } from './WeatherView';
 
 const PLACE_KEY = 'geenregen.place';
@@ -55,7 +56,7 @@ export function App() {
   return <Home onSignedOut={() => setSession('signed-out')} />;
 }
 
-/** The app's home screen, top to bottom: header, verdict, the 2-hour graph, the radar, the weather. */
+/** The app's home screen, top to bottom: header, verdict, the 2-hour graph, the dry ride, the radar, the weather. */
 function Home({ onSignedOut }: { onSignedOut: () => void }) {
   const [place, setPlace] = useState<Place>(savedPlace);
   const [forecast, setForecast] = useState<RainResponse | null>(null);
@@ -236,6 +237,8 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
           </section>
         </>
       )}
+
+      {forecast && <RideCard from={place} now={now} coarse={forecast.source !== 'knmi'} />}
 
       <RadarPreview
         lat={place.lat}

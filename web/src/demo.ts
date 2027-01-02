@@ -50,9 +50,14 @@ const SCENES: Record<string, { rain: [number, number][]; type?: 'snow' | 'sleet'
 };
 const scene = SCENES[new URLSearchParams(location.search).get('demo') ?? ''] ?? SCENES.gaatje;
 
-function rain() {
+/** The shower drifts east: the further east, the later the same rain. */
+function rain(lon: number) {
   const issued = Math.floor(Date.now() / 300_000) * 300_000 - (scene.old ? 3600_000 : 0);
   const values = scene.rain.flatMap(([steps, mm]) => Array<number>(steps).fill(mm));
+  while (values.length < 25) values.push(values[values.length - 1]);
+  const late = Math.round((lon - 5.12) * 20);
+  if (late > 0) values.unshift(...Array<number>(late).fill(values[0]));
+  else values.splice(0, -late);
   while (values.length < 25) values.push(values[values.length - 1]);
   return {
     point: { lat: 52.09, lon: 5.12 },
@@ -175,6 +180,7 @@ const plainStyle = { version: 8, sources: {}, layers: [{ id: 'ground', type: 'ba
 const PLACES = [
   { weergavenaam: 'Utrecht, Utrecht, Utrecht', centroide_ll: 'POINT(5.12 52.09)' },
   { weergavenaam: 'Amsterdam, Amsterdam, Noord-Holland', centroide_ll: 'POINT(4.9 52.37)' },
+  { weergavenaam: 'Zeist, Zeist, Utrecht', centroide_ll: 'POINT(5.23 52.09)' },
   { weergavenaam: 'Breukelen, Stichtse Vecht, Utrecht', centroide_ll: 'POINT(5.0 52.17)' },
 ];
 
@@ -184,7 +190,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.origin === location.origin) {
     if (path.endsWith('/web/session')) return json({ signed_in: true });
     if (path.endsWith('/web/logout')) return json({});
-    if (path.endsWith('/v1/rain')) return json(rain());
+    if (path.endsWith('/v1/rain')) return json(rain(Number(url.searchParams.get('lon'))));
     if (path.endsWith('/v1/radar')) return json(radar());
     if (path.endsWith('/v1/wind')) return json(wind());
   }

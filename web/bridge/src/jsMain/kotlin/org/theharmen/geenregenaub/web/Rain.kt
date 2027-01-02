@@ -20,7 +20,7 @@ import org.theharmen.geenregenaub.domain.verdict
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
-private fun forecastOf(issuedAtMs: Double, stepMinutes: Int, values: Array<Double>, types: Array<String?>, knmi: Boolean) =
+internal fun forecastOf(issuedAtMs: Double, stepMinutes: Int, values: Array<Double>, types: Array<String?>, knmi: Boolean) =
     RainForecast(
         issuedAt = Instant.fromEpochMilliseconds(issuedAtMs.toLong()),
         step = stepMinutes.minutes,
@@ -29,7 +29,7 @@ private fun forecastOf(issuedAtMs: Double, stepMinutes: Int, values: Array<Doubl
         types = types.map { PrecipType.fromWire(it) },
     )
 
-private fun ms(at: Instant): Double = at.toEpochMilliseconds().toDouble()
+internal fun ms(at: Instant): Double = at.toEpochMilliseconds().toDouble()
 
 /**
  * The rain answer for a point on the map, decided by the same code as the app (Verdict, Headline, VerdictText).

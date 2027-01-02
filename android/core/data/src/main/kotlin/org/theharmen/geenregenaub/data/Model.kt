@@ -1,6 +1,7 @@
 package org.theharmen.geenregenaub.data
 
 import org.theharmen.geenregenaub.domain.RainForecast
+import org.theharmen.geenregenaub.domain.TravelMode
 import java.time.Instant
 
 /** A point the forecast is for: either the phone's own (coarse) location or a place the user picked. */
@@ -10,6 +11,9 @@ data class Place(
     val lon: Double,
     val isCurrentLocation: Boolean,
 )
+
+/** Het droge ritje: where to (null until chosen) and how. The start is the place on screen. */
+data class RideChoice(val to: Place? = null, val mode: TravelMode = TravelMode.BIKE)
 
 /** The last forecast the app fetched, as kept in the on-device cache. */
 data class CachedForecast(

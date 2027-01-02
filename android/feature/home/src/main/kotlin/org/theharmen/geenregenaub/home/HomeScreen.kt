@@ -145,6 +145,7 @@ fun HomeScreen(
         bottomContent = bottomContent,
         radarContent = radarContent,
         weather = weather,
+        rideContent = { forecast -> RideCard(forecast, state.now, state.favorites) },
     )
 
     if (showPlaces) {
@@ -204,6 +205,7 @@ internal fun HomeContent(
     bottomContent: @Composable () -> Unit = {},
     radarContent: @Composable (selectedTime: Instant?) -> Unit = {},
     weather: CachedWeather? = null,
+    rideContent: @Composable (forecast: CachedForecast) -> Unit = {},
 ) {
     Scaffold(modifier = modifier) { padding ->
         PullToRefreshBox(
@@ -240,6 +242,7 @@ internal fun HomeContent(
                     // Right after a change of place the weather can still be the old place's.
                     val here = weather?.takeIf { it.place.isNear(forecast.place) }
                     ForecastSection(forecast, here, state.now, zone, selectedTime) { selectedTime = it }
+                    rideContent(forecast)
                 } else if (!needsPlace && (state.isRefreshing || !state.hasLoaded)) {
                     Loading()
                 }
