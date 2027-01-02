@@ -117,7 +117,11 @@ function Destination({ from, chosen, onPick, onCancel }: DestinationProps) {
   const [query, setQuery] = useState('');
   const { results, done, now: searchNow } = usePlaceSearch(query);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    input.current?.focus({ preventScroll: true });
+    // Up to the top of the screen, or the phone's keyboard covers what is found.
+    input.current?.closest('.ride')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, []);
   const places = query.trim().length < 2 ? recentPlaces().filter((p) => !samePlace(p, from)) : results;
   return (
     <div class="ride-search">

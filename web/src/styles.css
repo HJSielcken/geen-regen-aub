@@ -223,6 +223,7 @@ input { font: inherit; color: inherit; }
 .ride-modes label.on { background: var(--bg); color: var(--text); }
 .ride-modes input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .ride-modes label:focus-within:has(:focus-visible) { outline: 2px solid var(--primary); }
+.ride { scroll-margin-top: 12px; }
 .ride-search { padding: 12px 8px 8px 16px; }
 .ride-field { display: flex; align-items: center; gap: 4px; }
 .ride-field input { flex: 1; min-width: 0; height: 48px; padding: 0 16px; border: 0; border-radius: 24px; background: var(--card-high); font-size: 16px; }

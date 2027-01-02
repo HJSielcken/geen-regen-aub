@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -41,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -191,12 +194,23 @@ private fun Destination(
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
     val results by viewModel.searchResults.collectAsStateWithLifecycle()
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    val onScreen = remember { BringIntoViewRequester() }
+    LaunchedEffect(Unit) {
+        focus.requestFocus()
+        // Up to the top of the screen, or the keyboard covers what is found. A rectangle higher than
+        // the screen is lined up by its top; the frames let the field's own, smaller scroll go first.
+        repeat(2) { withFrameNanos { } }
+        onScreen.bringIntoView(Rect(0f, 0f, 1f, 10_000f))
+    }
     fun choose(place: Place?) {
         viewModel.rideTo(place)
         onChosen(place != null)
     }
-    Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
+    Column(
+        Modifier
+            .bringIntoViewRequester(onScreen)
+            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextField(
                 value = query,
