@@ -35,7 +35,8 @@ Nothing separate: the relay's Docker image builds this page and serves it (see `
 
 `pnpm build --mode demo --base ./` builds the page with made-up rain, radar, wind and weather
 (`src/demo.ts`), signed in and without a relay, so it can be tried anywhere. The real build never
-includes it.
+includes it. Pick what it shows with `?demo=`: `straks`, `gaatje` (the default), `tweemaal`, `droog`,
+`avond`, `miezer`, `nat`, `sneeuw`, `hagel` or `oud`.
 
 The weather icons in `src/icons/` are the app's own, turned into SVG by `python3 scripts/vector2svg.py`
 (run it again when the app's drawables change).
