@@ -26,6 +26,8 @@ interface Props {
   /** Pass both to open the colour legend from outside (the heading's "i"); else the graph keeps its own. */
   legendOpen?: boolean;
   onLegendOpen?: (open: boolean) => void;
+  /** What the readout says when no moment is picked. */
+  idle?: string;
   /** Dry gaps to shade, as the advice names them: first and last dry step of each, flattened. */
   gaps?: number[];
 }
@@ -50,7 +52,7 @@ export function useWidth() {
  * hail in its own colours. Tap or slide along it to read a moment; tap the same moment again to let go.
  */
 export function RainGraph(props: Props) {
-  const { startMs, values, types, stepMinutes, height = 180, legendMark, selected, onSelect, gaps = [] } = props;
+  const { startMs, values, types, stepMinutes, height = 180, legendMark, selected, onSelect, idle = ' ', gaps = [] } = props;
   const [own, setOwn] = useState<number | null>(null);
   const [ownLegend, setOwnLegend] = useState(false);
   const legendOpen = props.onLegendOpen ? !!props.legendOpen : ownLegend;
@@ -102,7 +104,7 @@ export function RainGraph(props: Props) {
               ? mmPerHour(values[sel])
               : `${PRECIP_DUTCH[types[sel]!]} · ${mmPerHour(values[sel])}`
         }`
-      : ' ';
+      : idle;
 
   const marks = [0, Math.floor(n / 4), Math.floor(n / 2), Math.floor((n * 3) / 4), n - 1];
   const bandY = (band: number) => yOf(band);

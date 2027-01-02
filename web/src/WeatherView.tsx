@@ -179,7 +179,10 @@ function DaysCard({ weather, now }: { weather: Weather; now: number }) {
           const expanded = open === key;
           return (
             <li>
-              <button class="day" aria-expanded={expanded} aria-label={`Details voor ${label}`} onClick={() => setOpen(expanded ? null : key)}>
+              <button class="day" aria-expanded={expanded} aria-label={`Details voor ${label}`} onClick={(e) => {
+                  if (!expanded && open) keepInPlace(e.currentTarget);
+                  setOpen(expanded ? null : key);
+                }}>
                 <span class="day-name">{label}</span>
                 <WeatherIcon code={d.weather_code[i]} size={36} label={weatherText(d.weather_code[i], true)} />
                 <span class="day-chance">
@@ -201,6 +204,18 @@ function DaysCard({ weather, now }: { weather: Weather; now: number }) {
       </ul>
     </SectionCard>
   );
+}
+
+/** Opening a day shuts the one above it: scrolls along, so the tapped row stays under the finger. */
+function keepInPlace(row: HTMLElement) {
+  const top = row.getBoundingClientRect().top;
+  const until = performance.now() + 400;
+  const follow = () => {
+    const moved = row.getBoundingClientRect().top - top;
+    if (moved) window.scrollBy({ top: moved, behavior: 'instant' });
+    if (performance.now() < until) requestAnimationFrame(follow);
+  };
+  requestAnimationFrame(follow);
 }
 
 /** The day's min–max span on a track that covers the whole week's range, cool to warm. */

@@ -238,7 +238,11 @@ internal fun HomeContent(
                 val forecast = state.forecast
                 // The moment picked on the rain graph; the radar card below shows the same moment.
                 var selectedTime by remember { mutableStateOf<Instant?>(null) }
+                // Asked for a place just above or below: no need to say there is none as well.
+                val failure = state.failure?.takeUnless { needsPlace && it == FailureReason.NO_LOCATION }
                 if (forecast != null) {
+                    // On top: what follows is from before it went wrong.
+                    failure?.let { ErrorCard(it, onRefresh, onChoosePlace) }
                     // Right after a change of place the weather can still be the old place's.
                     val here = weather?.takeIf { it.place.isNear(forecast.place) }
                     ForecastSection(forecast, here, state.now, zone, selectedTime) { selectedTime = it }
@@ -247,7 +251,7 @@ internal fun HomeContent(
                     Loading()
                 }
 
-                state.failure?.let { ErrorCard(it, onRefresh, onChoosePlace) }
+                if (forecast == null) failure?.let { ErrorCard(it, onRefresh, onChoosePlace) }
 
                 radarContent(selectedTime)
 
@@ -441,6 +445,7 @@ private fun ForecastSection(
         remaining?.intensities?.indices?.firstOrNull { remaining.timeOf(it).toJavaInstant() == t }
     }
 
+    val legendOpen = remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         VerdictBlock(
             headline = answer.headline,
@@ -455,7 +460,11 @@ private fun ForecastSection(
                 onToggle = if (step == null || remaining == null) {
                     null
                 } else {
-                    { onSelectTime(if (step == selectedIndex) null else remaining.timeOf(step).toJavaInstant()) }
+                    {
+                        // The graph shows the gap, so the legend makes way.
+                        legendOpen.value = false
+                        onSelectTime(if (step == selectedIndex) null else remaining.timeOf(step).toJavaInstant())
+                    }
                 },
                 roomy = answer.isAllDry,
             )
@@ -466,7 +475,6 @@ private fun ForecastSection(
     if (cached.stale) Notice(stringResource(R.string.home_stale))
     if (remaining == null) return
 
-    val legendOpen = remember { mutableStateOf(false) }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth(),

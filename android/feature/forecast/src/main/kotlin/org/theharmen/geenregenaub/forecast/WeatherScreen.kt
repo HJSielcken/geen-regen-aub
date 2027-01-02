@@ -2,6 +2,7 @@ package org.theharmen.geenregenaub.forecast
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -30,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -287,6 +291,7 @@ private fun DaysCard(forecast: WeatherForecast, now: Instant, today: LocalDate, 
     val low = days.minOf { it.temperatureMin }
     val high = days.maxOf { it.temperatureMax }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    var tapped by remember { mutableStateOf(false) }
     val todayLabel = stringResource(R.string.weather_today)
     val tomorrowLabel = stringResource(R.string.weather_tomorrow)
 
@@ -295,14 +300,23 @@ private fun DaysCard(forecast: WeatherForecast, now: Instant, today: LocalDate, 
             if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
             val label = WeatherFormat.day(day.date, today, todayLabel, tomorrowLabel)
             val isExpanded = expanded == day.date.toString()
+            // Opening a day shuts the one above it: then bring the tapped row back in sight.
+            val row = remember(day.date) { BringIntoViewRequester() }
+            val animation = remember(day.date) { MutableTransitionState(isExpanded) }
+            animation.targetState = isExpanded
+            LaunchedEffect(animation.isIdle) { if (animation.isIdle && isExpanded && tapped) row.bringIntoView() }
             DayRow(
+                modifier = Modifier.bringIntoViewRequester(row),
                 day = day,
                 label = label,
                 low = low,
                 high = high,
-                onClick = { expanded = if (isExpanded) null else day.date.toString() },
+                onClick = {
+                    tapped = true
+                    expanded = if (isExpanded) null else day.date.toString()
+                },
             )
-            AnimatedVisibility(visible = isExpanded) {
+            AnimatedVisibility(visibleState = animation) {
                 DayDetail(day, forecast.hoursOn(day.date, zone), if (day.date == today) now.atZone(zone).hour else MORNING_HOUR, zone)
             }
         }
@@ -310,7 +324,7 @@ private fun DaysCard(forecast: WeatherForecast, now: Instant, today: LocalDate, 
 }
 
 @Composable
-private fun DayRow(day: DayWeather, label: String, low: Double, high: Double, onClick: () -> Unit) {
+private fun DayRow(day: DayWeather, label: String, low: Double, high: Double, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val expandLabel = stringResource(R.string.weather_expand_day, label)
     val density = LocalDensity.current
     // The figures' columns grow with the text; when that leaves the day's name short, the bar goes.
@@ -318,7 +332,7 @@ private fun DayRow(day: DayWeather, label: String, low: Double, high: Double, on
     val showBar = textScale < 1.25f && with(density) { LocalWindowInfo.current.containerSize.width.toDp() } >= 350.dp
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClickLabel = expandLabel, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 6.dp),

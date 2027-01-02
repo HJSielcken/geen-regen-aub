@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { type Place, searchPlaces, townAt } from './api';
+import { useEscape } from './escape';
 import { Glyph } from './icons';
 import { forgetPlace, recentPlaces, samePlace } from './recent';
 
@@ -38,7 +39,9 @@ export function PlacePicker({ place, onPick }: Props) {
   const [recent, setRecent] = useState<Place[]>([]);
   const [locating, setLocating] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const box = useRef<HTMLDivElement>(null);
+  // Every search for the location has a number: one that was overtaken by a choice, or by closing
+  // the list, changes nothing any more.
+  const asked = useRef(0);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -46,10 +49,12 @@ export function PlacePicker({ place, onPick }: Props) {
     input.current?.focus();
     setRecent(recentPlaces());
     setProblem(null);
-    const close = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
+    return () => {
+      asked.current++;
+      setLocating(false);
+    };
   }, [open]);
+  useEscape(() => setOpen(false), open);
 
   const pick = (p: Place) => {
     onPick(p);
@@ -63,15 +68,18 @@ export function PlacePicker({ place, onPick }: Props) {
   const others = recent.filter((p) => !samePlace(p, place));
 
   const locate = () => {
+    const mine = ++asked.current;
     setLocating(true);
     setProblem(null);
     navigator.geolocation.getCurrentPosition(
       async ({ coords }) => {
         const name = (await townAt(coords.latitude, coords.longitude).catch(() => null)) ?? 'Mijn locatie';
+        if (mine !== asked.current) return;
         setLocating(false);
         pick({ name, lat: coords.latitude, lon: coords.longitude });
       },
       (error) => {
+        if (mine !== asked.current) return;
         setLocating(false);
         setProblem(
           error.code === error.PERMISSION_DENIED
@@ -84,12 +92,13 @@ export function PlacePicker({ place, onPick }: Props) {
   };
 
   return (
-    <div class="place" ref={box}>
+    <div class="place">
       <button class="place-chip" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Plaats: ${place.name.split(',')[0]}`}>
         <Glyph name="ic_place" size={18} />
         <span class="place-label">{place.name.split(',')[0]}</span>
         <Glyph name="ic_expand" size={18} />
       </button>
+      {open && <div class="backdrop" onClick={() => setOpen(false)} />}
       {open && (
         <div class="place-panel card">
           <input
@@ -98,10 +107,7 @@ export function PlacePicker({ place, onPick }: Props) {
             placeholder="Zoek plaats, postcode of adres"
             value={query}
             onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setOpen(false);
-              if (e.key === 'Enter') pickFirst();
-            }}
+            onKeyDown={(e) => e.key === 'Enter' && pickFirst()}
           />
           {'geolocation' in navigator && (
             <button class="link place-here" onClick={locate} disabled={locating}>

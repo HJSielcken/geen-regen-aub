@@ -33,8 +33,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import org.theharmen.geenregenaub.data.LocationSettings
 import org.theharmen.geenregenaub.data.Place
@@ -294,24 +296,25 @@ private fun PlaceRow(
 
 @Composable
 private fun NameDialog(initial: String, isRename: Boolean, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf(initial) }
+    // The cursor behind the name, not in front of it.
+    var name by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (isRename) R.string.places_rename_title else R.string.places_save_title)) },
         text = {
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it.take(40) },
+                onValueChange = { name = it.copy(text = it.text.take(40)) },
                 label = { Text(stringResource(R.string.places_name_label)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Done,
                 ),
-                keyboardActions = KeyboardActions(onDone = { onConfirm(name) }),
+                keyboardActions = KeyboardActions(onDone = { onConfirm(name.text) }),
             )
         },
-        confirmButton = { TextButton(onClick = { onConfirm(name) }) { Text(stringResource(R.string.places_save)) } },
+        confirmButton = { TextButton(onClick = { onConfirm(name.text) }) { Text(stringResource(R.string.places_save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

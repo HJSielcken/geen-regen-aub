@@ -96,6 +96,14 @@ function frameAt(data: RadarResponse, time: number): number {
 
 const nowFrame = (data: RadarResponse | null) => (data ? Math.max(0, data.frames.findLastIndex((f) => f.kind === 'observed')) : 0);
 
+/** "Den Haag" and "Nederland", as in the app (BaseMap.kt): the style itself prefers English names. */
+function dutchNames(m: maplibregl.Map) {
+  for (const { id, type } of m.getStyle().layers) {
+    if (type !== 'symbol' || !(id.startsWith('label_') || id.startsWith('water'))) continue;
+    m.setLayoutProperty(id, 'text-field', ['coalesce', ['get', 'name:nl'], ['get', 'name:latin'], ['get', 'name']]);
+  }
+}
+
 /** A MapLibre map on [container], with the place's dot as the app draws it. */
 function useMap(container: { current: HTMLDivElement | null }, lat: number, lon: number, interactive: boolean, zoom: number) {
   const map = useRef<maplibregl.Map | null>(null);
@@ -122,7 +130,10 @@ function useMap(container: { current: HTMLDivElement | null }, lat: number, lon:
         credits?.removeAttribute('open');
       });
     }
-    m.on('load', () => setLoaded(true));
+    m.on('load', () => {
+      dutchNames(m);
+      setLoaded(true);
+    });
     const element = document.createElement('div');
     element.className = 'place-dot';
     dot.current = new maplibregl.Marker({ element }).setLngLat([lon, lat]).addTo(m);
@@ -216,6 +227,7 @@ interface FullProps extends PlaceProps {
 export function RadarFullMap({ lat, lon, graph, onClose, onPick }: FullProps) {
   const container = useRef<HTMLDivElement>(null);
   const streaks = useRef<HTMLCanvasElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
   const particles = useRef<WindParticles | null>(null);
   const { map, loaded } = useMap(container, lat, lon, true, 8);
   const { data, failed } = useRadarFrames();
@@ -232,6 +244,8 @@ export function RadarFullMap({ lat, lon, graph, onClose, onPick }: FullProps) {
   // A point held on the map (long press, or right-click), with its marker; Escape or the cross closes it.
   const [point, setPoint] = useState<{ lat: number; lon: number } | null>(null);
   const pointDot = useRef<maplibregl.Marker | null>(null);
+  // Your own place has gone off the screen: offer the way back.
+  const [away, setAway] = useState(false);
   const pointRef = useRef(point);
   pointRef.current = point;
   useEffect(() => {
@@ -261,6 +275,7 @@ export function RadarFullMap({ lat, lon, graph, onClose, onPick }: FullProps) {
     particles.current = new WindParticles(streaks.current!, (lng, la) => m.project([lng, la]));
     m.on('move', () => particles.current?.clear());
     m.on('resize', () => particles.current?.clear());
+    m.on('moveend', () => setAway(!m.getBounds().contains([lon, lat])));
     const hold = (e: maplibregl.MapMouseEvent | maplibregl.MapTouchEvent) => setPoint({ lat: e.lngLat.lat, lon: e.lngLat.lng });
     m.on('contextmenu', (e) => {
       e.preventDefault();
@@ -279,6 +294,16 @@ export function RadarFullMap({ lat, lon, graph, onClose, onPick }: FullProps) {
     m.on('touchend', cancelPress);
     m.on('touchcancel', cancelPress);
     m.on('movestart', cancelPress);
+    // The same with a mouse.
+    m.on('mousedown', (e) => {
+      cancelPress();
+      if (e.originalEvent.button === 0) pressTimer = setTimeout(() => hold(e), 500);
+    });
+    m.on('mousemove', (e) => {
+      if (Math.abs(e.originalEvent.movementX) + Math.abs(e.originalEvent.movementY) > 2) cancelPress();
+    });
+    m.on('mouseup', cancelPress);
+    m.on('mouseout', cancelPress);
     const close = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (pointRef.current) setPoint(null);
@@ -286,7 +311,11 @@ export function RadarFullMap({ lat, lon, graph, onClose, onPick }: FullProps) {
     };
     document.addEventListener('keydown', close);
     document.body.classList.add('locked');
+    // The keyboard goes along to the map, and back to where it was.
+    const before = document.activeElement as HTMLElement | null;
+    backButton.current?.focus({ preventScroll: true });
     return () => {
+      before?.focus({ preventScroll: true });
       particles.current?.stop();
       document.removeEventListener('keydown', close);
       document.body.classList.remove('locked');
@@ -368,9 +397,19 @@ export function RadarFullMap({ lat, lon, graph, onClose, onPick }: FullProps) {
     <div class="full-map" role="dialog" aria-label="Radarkaart">
       <div class="map" ref={container} />
       <canvas class="wind-streaks" ref={streaks} hidden={layer !== 'wind'} aria-hidden="true" />
-      <button class="map-back" onClick={onClose} aria-label="Terug">
+      <button class="map-back" ref={backButton} onClick={onClose} aria-label="Terug">
         <Glyph name="ic_back" />
       </button>
+      {away && (
+        <button
+          class="map-home"
+          onClick={() => map.current?.easeTo({ center: [lon, lat] })}
+          aria-label="Terug naar je plek"
+          title="Terug naar je plek"
+        >
+          <Glyph name="ic_place" />
+        </button>
+      )}
       <div class="layer-switch" role="radiogroup" aria-label="Kaartlaag">
         {(['rain', 'wind'] as const).map((l) => (
           <button
@@ -410,7 +449,15 @@ export function RadarFullMap({ lat, lon, graph, onClose, onPick }: FullProps) {
         ) : !data ? (
           <p class="map-message">Radarbeelden laden…</p>
         ) : graph ? (
-          <RainGraph {...graph} height={96} legendMark selected={graphIndex} onSelect={selectGraph} />
+          // Before now the graph has nothing to mark, so the time stands there alone.
+          <RainGraph
+            {...graph}
+            height={96}
+            legendMark
+            idle={frame ? `${clock(Date.parse(frame.time))} · ${frameLabel(frame)}` : undefined}
+            selected={graphIndex}
+            onSelect={selectGraph}
+          />
         ) : null}
       </div>
     </div>

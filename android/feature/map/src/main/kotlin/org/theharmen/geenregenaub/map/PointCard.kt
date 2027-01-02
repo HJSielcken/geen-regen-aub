@@ -3,6 +3,7 @@ package org.theharmen.geenregenaub.map
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -41,9 +42,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.theharmen.geenregenaub.data.FailureReason
 import org.theharmen.geenregenaub.data.wind.WindHour
@@ -88,9 +92,9 @@ internal fun PointCard(
         Column(
             Modifier
                 // On a phone held sideways the card scrolls and leaves the buttons at the top free.
-                .heightIn(max = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } - 120.dp)
+                .heightIn(max = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } - 186.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 16.dp),
+                .padding(start = 16.dp, end = 8.dp, top = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -120,28 +124,40 @@ internal fun PointCard(
                 } else {
                     Rain(point, now, zone)
                 }
-                point.weather?.let { Weather(it, now, zone) }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onSave, enabled = !saved, modifier = Modifier.weight(1f)) {
-                        Icon(
-                            painterResource(if (saved) R.drawable.ic_star else R.drawable.ic_star_outline),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            stringResource(if (saved) R.string.map_point_saved_label else R.string.map_point_save),
-                            modifier = Modifier.padding(start = 8.dp),
-                            maxLines = 1,
-                        )
-                    }
-                    Button(onClick = onUse, modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(if (picking) R.string.map_point_choose else R.string.map_point_use),
-                            maxLines = 1,
-                        )
-                    }
-                }
+                // The radar says rain: a chance of rain beside it would only argue.
+                val radarSaysRain = point.rain?.remainingAt(now)?.verdict().let { it != null && it !is Verdict.Dry }
+                point.weather?.let { Weather(it, now, zone, showChance = !radarSaysRain) }
+            }
+        }
+        // Outside what scrolls, so always in sight.
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
+        ) {
+            OutlinedButton(
+                onClick = onSave,
+                enabled = !saved,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(
+                    painterResource(if (saved) R.drawable.ic_star else R.drawable.ic_star_outline),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    stringResource(if (saved) R.string.map_point_saved_label else R.string.map_point_save),
+                    modifier = Modifier.padding(start = 8.dp),
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Button(onClick = onUse, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.weight(1.4f)) {
+                Text(
+                    stringResource(if (picking) R.string.map_point_choose else R.string.map_point_use),
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }
@@ -195,7 +211,7 @@ private fun Rain(point: MapPoint, now: Instant, zone: ZoneId) {
 }
 
 @Composable
-private fun Weather(forecast: WeatherForecast, now: Instant, zone: ZoneId) {
+private fun Weather(forecast: WeatherForecast, now: Instant, zone: ZoneId, showChance: Boolean) {
     val current = forecast.current
     val nextHour = forecast.hoursFrom(now, 1).firstOrNull()
     val temperature = current?.temperature ?: nextHour?.temperature ?: return
@@ -227,7 +243,7 @@ private fun Weather(forecast: WeatherForecast, now: Instant, zone: ZoneId) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            nextHour?.precipitationProbability?.let { chance ->
+            nextHour?.precipitationProbability?.takeIf { showChance }?.let { chance ->
                 Text(
                     stringResource(R.string.map_point_rain_chance, chance),
                     style = MaterialTheme.typography.bodySmall,
@@ -282,24 +298,25 @@ internal fun PickHeader(onBack: () -> Unit, modifier: Modifier = Modifier) {
 /** Name the point before saving it. */
 @Composable
 internal fun SavePointDialog(initial: String, onConfirm: (name: String) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf(initial) }
+    // The cursor behind the name, not in front of it.
+    var name by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.map_save_title)) },
         text = {
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it.take(40) },
+                onValueChange = { name = it.copy(text = it.text.take(40)) },
                 label = { Text(stringResource(R.string.map_save_name)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Done,
                 ),
-                keyboardActions = KeyboardActions(onDone = { onConfirm(name) }),
+                keyboardActions = KeyboardActions(onDone = { onConfirm(name.text) }),
             )
         },
-        confirmButton = { TextButton(onClick = { onConfirm(name) }) { Text(stringResource(R.string.map_save_confirm)) } },
+        confirmButton = { TextButton(onClick = { onConfirm(name.text) }) { Text(stringResource(R.string.map_save_confirm)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.map_save_cancel)) } },
     )
 }

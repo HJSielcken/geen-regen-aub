@@ -1,5 +1,6 @@
 import type { PrecipType } from './api';
 import { PALETTE, PRECIP_DUTCH, THRESHOLDS } from './colors';
+import { useEscape } from './escape';
 
 /** The tiny raised "i" that opens the colour legend over the graph, as the app's GraphTitle/LegendMark. */
 export function LegendMark({ onClick }: { onClick: () => void }) {
@@ -24,6 +25,7 @@ const mm = (v: number) => (v < 1 ? String(v).replace('.', ',') : String(v));
  * LegendOverlay: per type the radar map's eight classes, light to heavy. A click closes it.
  */
 export function LegendOverlay({ onClose, note }: { onClose: () => void; /** A line above the colours. */ note?: string }) {
+  useEscape(onClose);
   const starts = THRESHOLDS.filter((_, i) => i % 2 === 0);
   return (
     <div class="legend-overlay" role="dialog" aria-label="Kleuren" onClick={onClose}>
