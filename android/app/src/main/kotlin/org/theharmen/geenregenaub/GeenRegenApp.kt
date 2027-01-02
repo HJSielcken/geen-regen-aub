@@ -7,8 +7,16 @@ import android.os.Build
 import android.os.Process
 import android.util.Log
 import io.sentry.android.core.SentryAndroid
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.theharmen.geenregenaub.alerts.AlertsHooks
 import org.theharmen.geenregenaub.alerts.RainAlertNotifier
+import org.theharmen.geenregenaub.data.GeenRegenData
 import org.theharmen.geenregenaub.forecast.WeatherHooks
 import org.theharmen.geenregenaub.widget.RainWidget
 import org.theharmen.geenregenaub.widget.WeatherWidgets
@@ -36,6 +44,21 @@ class GeenRegenApp : Application() {
         }
         WeatherHooks.onWeatherUpdated = { context -> WeatherWidgets.updateAllAsync(context) }
         WidgetRefreshWorker.schedule(this)
+        refreshWidgetsOnPlaceChange()
+    }
+
+    /**
+     * Another default place, or following the phone again: the widgets and alerts follow at once. On
+     * the choice, not on the place itself, which shifts a little with every look-up of the location.
+     */
+    private fun refreshWidgetsOnPlaceChange() {
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            GeenRegenData.placeRepository(this@GeenRegenApp).settings
+                .map { it.useCurrentLocation to it.chosenPlace }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { WidgetRefreshWorker.runNow(this@GeenRegenApp) }
+        }
     }
 
     private fun isCrashReportProcess(): Boolean {

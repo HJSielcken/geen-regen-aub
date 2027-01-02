@@ -118,7 +118,7 @@ class RainWidget : GlanceAppWidget() {
                 // Just the graph: no "Droog de komende 2 uur" above it.
                 val axis = if (withAxis) 16.dp else 0.dp
                 val estimate = (size.height - 24.dp - 16.dp - axis).coerceAtLeast(24.dp)
-                Graph(graph, state.headline(context), size.width, estimate)
+                Graph(graph, state.headline(context), size.width, estimate, labels = withAxis)
                 if (withAxis) {
                     Row(modifier = GlanceModifier.fillMaxWidth().padding(start = 16.dp, top = 2.dp, end = 16.dp)) {
                         AxisLabel(context.getString(R.string.widget_axis_now), TextAlign.Start)
@@ -137,14 +137,21 @@ class RainWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun ColumnScope.Graph(forecast: RainForecast, description: String, width: Dp, height: Dp) {
+    private fun ColumnScope.Graph(
+        forecast: RainForecast,
+        description: String,
+        width: Dp,
+        height: Dp,
+        /** One row high leaves no room for the names beside the guide lines. */
+        labels: Boolean,
+    ) {
         val palette = LocalWidgetPalette.current
         val context = LocalContext.current
         val density = context.resources.displayMetrics.density
         val rain = palette.accent.getColor(context).toArgb()
         val label = palette.textVariant.getColor(context)
         val grid = label.copy(alpha = 0.3f).toArgb()
-        val guides = if (LocalWidgetLook.current.intensityLines) {
+        val guides = if (labels && LocalWidgetLook.current.intensityLines) {
             RainGraphRenderer.Guides(
                 lineColor = label.copy(alpha = 0.55f).toArgb(),
                 labelColor = label.toArgb(),
