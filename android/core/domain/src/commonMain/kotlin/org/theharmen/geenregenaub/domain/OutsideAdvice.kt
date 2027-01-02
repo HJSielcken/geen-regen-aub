@@ -6,7 +6,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /**
- * When to go outside: "het droge gaatje", the dry gap between the showers. One sentence under the
+ * When to go outside: the dry gap between the showers. One sentence under the
  * verdict, and the gaps it names for the graph to shade.
  */
 data class OutsideAdvice(
@@ -33,7 +33,7 @@ data class OutsideAdvice(
         private const val DRIZZLE_BELOW = 1.0
 
         /** Wet for as far as the radar sees. */
-        internal const val NO_GAP = "Voorlopig geen droog gaatje."
+        internal const val NO_GAP = "Voorlopig niet droog."
 
         /**
          * The advice for a forecast with rain in it; null when it is all dry (see [RainOutlook]) or
@@ -100,10 +100,10 @@ data class OutsideAdvice(
                 val text: String
                 val spoken: String
                 if (isExact(start)) {
-                    text = "Droog gaatje: $from – ${clock(end)}$then"
-                    spoken = "Droog gaatje van $from tot ${clock(end)}$then"
+                    text = "Even droog: $from – ${clock(end)}$then"
+                    spoken = "Even droog van $from tot ${clock(end)}$then"
                 } else {
-                    text = "Droog gaatje rond $from, zo'n ${(end - start).inWholeMinutes} min${then.ifEmpty { "." }}"
+                    text = "Even droog rond $from, zo'n ${(end - start).inWholeMinutes} min${then.ifEmpty { "." }}"
                     spoken = text
                 }
                 return OutsideAdvice(text, isDry = true, gaps = listOf(later), step = later.first, spoken = spoken)
@@ -144,7 +144,7 @@ data class OutsideAdvice(
             val quarters = f.intensities.windowed(3) { it.average() }
             val best = quarters.indices.minBy { quarters[it] }
             return if (best > 0 && quarters[best] <= quarters.first() / 2) {
-                "Geen droog gaatje. Minst nat rond ${clock(f.timeOf(best + 1))}."
+                "Voorlopig niet droog. Minst nat rond ${clock(f.timeOf(best + 1))}."
             } else {
                 NO_GAP
             }

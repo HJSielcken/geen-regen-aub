@@ -23,7 +23,7 @@ Kotlin, Jetpack Compose with Material 3 (dynamic colour), a Glance home-screen w
 `RainAnswer` (`:core:domain`, shared with the web page) works out everything above the radar at once, so
 the parts never disagree: the headline, the line under it, the advice and the graph.
 
-- **Rain on the radar**: `OutsideAdvice` names the dry gap ("Ga nu: nog 40 min droog.", "Droog gaatje:
+- **Rain on the radar**: `OutsideAdvice` names the dry gap ("Ga nu: nog 40 min droog.", "Even droog:
   14:35 – 15:05"). A gap is at least 15 minutes. The graph shades it in green; tapping the advice shows
   its moment on the graph and the radar card.
 - **Dry for two hours**: `RainOutlook` turns the hourly weather forecast into "Komende 12 uur", in place of
