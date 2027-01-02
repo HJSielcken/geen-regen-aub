@@ -1,5 +1,5 @@
 import { HourlyWeather, homeAnswer } from 'bridge';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import {
   type AirQuality,
   OutsideNl,
@@ -13,6 +13,7 @@ import {
   signedIn,
   weather,
 } from './api';
+import { useEscape } from './escape';
 import { clock } from './format';
 import { Glyph } from './icons';
 import { LegendMark } from './Legend';
@@ -28,6 +29,8 @@ import { WeatherFooter, WeatherView } from './WeatherView';
 const PLACE_KEY = 'geenregen.place';
 const UTRECHT: Place = { name: 'Utrecht', lat: 52.09, lon: 5.12 };
 const REFRESH_MS = 5 * 60_000;
+/** The last forecast stays on the page under this. */
+const OFFLINE = 'De regenverwachting is nu niet op te halen.';
 
 function savedPlace(): Place {
   try {
@@ -107,7 +110,7 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
           if (cancelled) return;
           if (error instanceof SignedOut) onSignedOut();
           else if (error instanceof OutsideNl) setRainError('De regenradar werkt alleen in Nederland.');
-          else setRainError('De regenverwachting is nu niet op te halen.');
+          else setRainError(OFFLINE);
         },
       );
       weather(place.lat, place.lon).then(
@@ -121,14 +124,17 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
       airQuality(place.lat, place.lon).then((a) => !cancelled && setAir(a), () => {});
     };
     setForecast(null);
+    setRainError(null);
     setSelectedIndex(null);
     setSky(null);
     setAir(null);
     load();
     const timer = setInterval(load, REFRESH_MS);
+    window.addEventListener('online', load);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      window.removeEventListener('online', load);
     };
   }, [place.lat, place.lon]);
 
@@ -171,7 +177,7 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
         <SettingsMenu onSignOut={() => signOut().then(onSignedOut)} />
       </header>
 
-      {rainError ? (
+      {rainError && !(forecast && rainError === OFFLINE) ? (
         <section class="verdict">
           <h1 class="headline">{rainError}</h1>
         </section>
@@ -188,10 +194,14 @@ function Home({ onSignedOut }: { onSignedOut: () => void }) {
                 roomy={answer.isAllDry}
                 step={answer.adviceStep ?? null}
                 selected={selectedIndex}
-                onSelect={setSelectedIndex}
+                onSelect={(i) => {
+                  setLegendOpen(false);
+                  setSelectedIndex(i);
+                }}
               />
             )}
           </section>
+          {rainError && <p class="notice">{OFFLINE} Dit is de laatst opgehaalde.</p>}
           {forecast!.stale && <p class="notice">De radar loopt achter: dit is de laatst bekende verwachting.</p>}
           {graph && (
             <section class="card graph-card">
@@ -325,15 +335,10 @@ const SOURCES = [
 /** The app's settings button: the sources, and signing out. */
 function SettingsMenu({ onSignOut }: { onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, [open]);
+  useEscape(() => setOpen(false), open);
   return (
-    <div class="menu" ref={box}>
+    <div class="menu">
+      {open && <div class="backdrop" onClick={() => setOpen(false)} />}
       <button class="icon-button" onClick={() => setOpen(!open)} aria-label="Instellingen" aria-expanded={open} title="Instellingen">
         <Glyph name="ic_settings" />
       </button>

@@ -190,7 +190,12 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.origin === location.origin) {
     if (path.endsWith('/web/session')) return json({ signed_in: true });
     if (path.endsWith('/web/logout')) return json({});
-    if (path.endsWith('/v1/rain')) return json(rain(Number(url.searchParams.get('lon'))));
+    if (path.endsWith('/v1/rain')) {
+      const [lat, lon] = [Number(url.searchParams.get('lat')), Number(url.searchParams.get('lon'))];
+      // Outside the radar, as the relay answers it.
+      if (lat < 50 || lat > 54 || lon < 2.8 || lon > 7.6) return new Response('{}', { status: 422 });
+      return json(rain(lon));
+    }
     if (path.endsWith('/v1/radar')) return json(radar());
     if (path.endsWith('/v1/wind')) return json(wind());
   }

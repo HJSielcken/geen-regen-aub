@@ -91,6 +91,8 @@ fun RainGraph(
     showLegendMark: Boolean = false,
     /** Whether the colour legend covers the graph; pass one to open it from outside (a heading's "i"). */
     legendOpen: MutableState<Boolean>? = null,
+    /** What the readout says when no moment is picked. */
+    idle: String = " ",
     /** Dry gaps to shade, as the advice names them: the dry steps of each. */
     gaps: List<IntRange> = emptyList(),
 ) {
@@ -132,7 +134,7 @@ fun RainGraph(
                             }
                         }"
                     } else {
-                        " "
+                        idle
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = selectedColor,

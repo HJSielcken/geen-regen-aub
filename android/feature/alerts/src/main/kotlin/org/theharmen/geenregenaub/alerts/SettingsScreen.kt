@@ -3,6 +3,7 @@ package org.theharmen.geenregenaub.alerts
 import android.Manifest
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,6 +54,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,6 +71,9 @@ import org.theharmen.geenregenaub.domain.Intensity
 import org.theharmen.geenregenaub.ui.theme.AppearancePreferences
 import org.theharmen.geenregenaub.ui.theme.ThemeMode
 import org.theharmen.geenregenaub.ui.theme.rememberAppearance
+
+/** A "no" this soon after asking came without a dialog. */
+private const val NO_DIALOG_MS = 400L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,19 +97,30 @@ fun SettingsScreen(
     // Re-check the permission when coming back from Android's settings.
     LaunchedEffect(resumeCount) { canNotify = RainAlertNotifier.canNotify(context) }
 
+    fun openNotificationSettings() {
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+        )
+    }
+
+    var askedAt by remember { mutableLongStateOf(0L) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         canNotify = RainAlertNotifier.canNotify(context)
-        if (granted) save(settings.copy(enabled = true))
+        if (granted) {
+            save(settings.copy(enabled = true))
+        } else if (SystemClock.elapsedRealtime() - askedAt < NO_DIALOG_MS) {
+            // Refused for good: Android says no without asking, so only its settings can help.
+            openNotificationSettings()
+        }
     }
 
     fun requestPermissionOrOpenSettings() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            askedAt = SystemClock.elapsedRealtime()
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            context.startActivity(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-            )
+            openNotificationSettings()
         }
     }
 

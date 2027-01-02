@@ -7,6 +7,7 @@ import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -69,7 +71,9 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.time.Clock
 import kotlin.time.toJavaInstant
+import kotlin.time.toKotlinInstant
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -89,7 +93,9 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import org.theharmen.geenregenaub.data.isSameSpot
 import org.theharmen.geenregenaub.data.radar.RadarBounds
+import org.theharmen.geenregenaub.data.radar.RadarFrame
 import org.theharmen.geenregenaub.data.wind.WindField
+import org.theharmen.geenregenaub.domain.MapLabel
 import org.theharmen.geenregenaub.domain.RainForecast
 import org.theharmen.geenregenaub.domain.remainingAt
 import org.theharmen.geenregenaub.home.RainGraph
@@ -123,6 +129,8 @@ fun RadarMapScreen(
     val dark = isAppInDarkTheme()
     val point = state.point
     var naming by remember { mutableStateOf(false) }
+    var away by remember { mutableStateOf(false) }
+    var homeRequests by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
     val savedText = state.savedName?.let { stringResource(R.string.map_point_saved, it) }
 
@@ -145,6 +153,8 @@ fun RadarMapScreen(
             onLongPress = viewModel::inspect,
             onCameraIdle = if (pickPlace) viewModel::inspect else null,
             followLongPress = pickPlace,
+            onAway = { away = it },
+            homeRequests = homeRequests,
         )
 
         if (pickPlace) {
@@ -157,13 +167,21 @@ fun RadarMapScreen(
                     .padding(12.dp),
             )
         } else {
-            FilledTonalIconButton(
-                onClick = onBack,
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .statusBarsPadding()
                     .padding(12.dp),
             ) {
-                Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.map_back))
+                FilledTonalIconButton(onClick = onBack) {
+                    Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.map_back))
+                }
+                // Your own place has gone off the screen: the way back to it.
+                if (away) {
+                    FilledTonalIconButton(onClick = { homeRequests++ }) {
+                        Icon(painterResource(R.drawable.ic_place), contentDescription = stringResource(R.string.map_home))
+                    }
+                }
             }
             LayerSwitch(
                 layer = state.layer,
@@ -243,6 +261,10 @@ internal fun RadarMap(
     onCameraIdle: ((Double, Double) -> Unit)? = null,
     /** Move the map to a long-pressed point (for the centre pin while picking). */
     followLongPress: Boolean = false,
+    /** The map came to rest: whether the home screen's place is off the screen. */
+    onAway: ((Boolean) -> Unit)? = null,
+    /** Goes up each time the map should move back to that place. */
+    homeRequests: Int = 0,
 ) {
     val context = LocalContext.current
     val longPress by rememberUpdatedState(onLongPress)
@@ -310,6 +332,7 @@ internal fun RadarMap(
             map.setMaxZoomPreference(12.0)
             style = null
             val onLoaded = Style.OnStyleLoaded { loaded ->
+                BaseMap.useDutchNames(loaded)
                 loaded.addSource(GeoJsonSource(POINT_SOURCE))
                 loaded.addLayer(
                     CircleLayer(POINT_LAYER, POINT_SOURCE).withProperties(
@@ -390,6 +413,25 @@ internal fun RadarMap(
             map.moveCamera(CameraUpdateFactory.newCameraPosition(position))
         }
         if (place != null) centred = true
+    }
+
+    // Away from that place, and back to it.
+    val currentPlace by rememberUpdatedState(place)
+    val reportAway by rememberUpdatedState(onAway)
+    LaunchedEffect(mapView) {
+        mapView.getMapAsync { map ->
+            map.addOnCameraIdleListener {
+                val home = currentPlace ?: return@addOnCameraIdleListener
+                reportAway?.invoke(!map.projection.visibleRegion.latLngBounds.contains(LatLng(home.lat, home.lon)))
+            }
+        }
+    }
+    LaunchedEffect(homeRequests) {
+        val home = currentPlace
+        if (homeRequests > 0 && home != null) {
+            // At once: MapLimits sets the camera's limits on every move, which breaks off an animation.
+            mapView.getMapAsync { map -> map.moveCamera(CameraUpdateFactory.newLatLng(LatLng(home.lat, home.lon))) }
+        }
     }
 
     // The pin on that place.
@@ -634,7 +676,7 @@ private fun Controls(
                 else -> {
                     val frame = frames.frames[state.index]
                     state.forecast?.let { cached ->
-                        SyncedGraph(cached.forecast, frame.time, onSelectTime)
+                        SyncedGraph(cached.forecast, frame, onSelectTime)
                     }
                 }
             }
@@ -644,10 +686,10 @@ private fun Controls(
 
 /** The home screen's 2-hour graph, its marker following the map frame. Sliding it moves the map. */
 @Composable
-private fun SyncedGraph(forecast: RainForecast, frameTime: Instant, onSelectTime: (Instant?) -> Unit) {
+private fun SyncedGraph(forecast: RainForecast, frame: RadarFrame, onSelectTime: (Instant?) -> Unit) {
     val upcoming = forecast.remainingAt(Instant.now()) ?: return
     val stepSeconds = upcoming.step.inWholeSeconds.coerceAtLeast(1)
-    val offset = Duration.between(upcoming.issuedAt.toJavaInstant(), frameTime).seconds
+    val offset = Duration.between(upcoming.issuedAt.toJavaInstant(), frame.time).seconds
     val index = ((offset + stepSeconds / 2).floorDiv(stepSeconds)).toInt().takeIf { offset >= 0 && it in upcoming.intensities.indices }
     Spacer(Modifier.height(8.dp))
     RainGraph(
@@ -656,6 +698,9 @@ private fun SyncedGraph(forecast: RainForecast, frameTime: Instant, onSelectTime
         summary = stringResource(R.string.map_graph_description),
         graphHeight = 96.dp,
         showLegendMark = true,
+        // Before now the graph has nothing to mark, so the time stands there alone.
+        idle = "${clock.format(frame.time.atZone(ZoneId.systemDefault()))} · " +
+            MapLabel.dutch(frame.time.toKotlinInstant(), frame.observed, Clock.System.now()),
         selectedIndex = index,
         onSelect = { i -> onSelectTime(i?.let { upcoming.timeOf(it).toJavaInstant() }) },
         modifier = Modifier.fillMaxWidth(),

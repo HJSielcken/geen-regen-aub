@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,6 +59,7 @@ fun RadarPreview(onOpen: () -> Unit, modifier: Modifier = Modifier, selectedTime
             .clip(RoundedCornerShape(16.dp)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
+        val name = stringResource(R.string.map_title)
         Box(
             Modifier
                 .fillMaxWidth()
@@ -67,7 +70,8 @@ fun RadarPreview(onOpen: () -> Unit, modifier: Modifier = Modifier, selectedTime
             Box(
                 Modifier
                     .fillMaxSize()
-                    .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpen),
+                    .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpen)
+                    .semantics { contentDescription = name },
             )
             Surface(
                 shape = RoundedCornerShape(12.dp),

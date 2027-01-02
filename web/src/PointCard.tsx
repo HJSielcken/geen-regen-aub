@@ -80,10 +80,13 @@ export function PointCard({ lat, lon, wind, windIndex, onWindHour, onClose, onUs
       ) : (
         <PointRain forecast={forecast} error={rainError} />
       )}
-      {sky && <PointWeather weather={sky} />}
-      <button class="point-use" onClick={() => onUse({ name: name ?? where, lat, lon })}>
-        Volledige verwachting
-      </button>
+      {/* When the radar says rain, a chance of rain beside it would only argue. */}
+      {sky && <PointWeather weather={sky} showChance={!forecast?.series.some((s) => s.mm_per_hour >= 0.1)} />}
+      <div class="point-foot">
+        <button class="point-use" onClick={() => onUse({ name: name ?? where, lat, lon })}>
+          Volledige verwachting
+        </button>
+      </div>
     </div>
   );
 }
@@ -120,7 +123,7 @@ function PointRain({ forecast, error }: { forecast: RainResponse | null; error: 
 }
 
 /** Icon, temperature and sky, today's max and min, wind and the chance of rain, as the app's point card. */
-function PointWeather({ weather: w }: { weather: Weather }) {
+function PointWeather({ weather: w, showChance }: { weather: Weather; showChance: boolean }) {
   const now = Date.now();
   const isDay = w.current.is_day === 1;
   const today = w.daily.time.findIndex((t) => dateKey(t * 1000) === dateKey(now));
@@ -143,7 +146,7 @@ function PointWeather({ weather: w }: { weather: Weather }) {
       </div>
       <div class="point-side muted small">
         {speed != null && <div>Wind {dir != null ? `${windDirection(dir)} ` : ''}{beaufort(speed)} Bft</div>}
-        {chance != null && <div>{chance}% kans op neerslag</div>}
+        {showChance && chance != null && <div>{chance}% kans op neerslag</div>}
       </div>
     </div>
   );

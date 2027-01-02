@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,18 +25,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import org.theharmen.geenregenaub.data.LocationSettings
 import org.theharmen.geenregenaub.data.Place
@@ -153,6 +160,13 @@ internal fun PlaceSheet(
                     modifier = Modifier.clickable(onClick = onPickOnMap),
                 )
             }
+            // What is found comes under the field, where the keyboard is: bring the field up to the top.
+            val field = remember { BringIntoViewRequester() }
+            LaunchedEffect(results) {
+                if (results == SearchResults.Idle) return@LaunchedEffect
+                repeat(2) { withFrameNanos { } }
+                field.bringIntoView(Rect(0f, 0f, 1f, 10_000f))
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
@@ -161,6 +175,7 @@ internal fun PlaceSheet(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
                 modifier = Modifier
+                    .bringIntoViewRequester(field)
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 4.dp),
             )
@@ -294,24 +309,25 @@ private fun PlaceRow(
 
 @Composable
 private fun NameDialog(initial: String, isRename: Boolean, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf(initial) }
+    // The cursor behind the name, not in front of it.
+    var name by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (isRename) R.string.places_rename_title else R.string.places_save_title)) },
         text = {
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it.take(40) },
+                onValueChange = { name = it.copy(text = it.text.take(40)) },
                 label = { Text(stringResource(R.string.places_name_label)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Done,
                 ),
-                keyboardActions = KeyboardActions(onDone = { onConfirm(name) }),
+                keyboardActions = KeyboardActions(onDone = { onConfirm(name.text) }),
             )
         },
-        confirmButton = { TextButton(onClick = { onConfirm(name) }) { Text(stringResource(R.string.places_save)) } },
+        confirmButton = { TextButton(onClick = { onConfirm(name.text) }) { Text(stringResource(R.string.places_save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
