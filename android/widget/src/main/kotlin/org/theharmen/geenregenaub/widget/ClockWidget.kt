@@ -33,8 +33,8 @@ class ClockWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Single
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val look = WidgetLook.load(context)
-        val state = WeatherWidgets.load(context)
+        val read: suspend () -> Pair<WidgetLook, WeatherWidgetState?> = { WidgetLook.load(context) to WeatherWidgets.load(context) }
+        val first = WidgetData.load(read)
         val weather = PendingIntent.getActivity(
             context,
             WEATHER_REQUEST_CODE,
@@ -43,6 +43,7 @@ class ClockWidget : GlanceAppWidget() {
         )
         val alarms = AlarmClockIntent.pendingIntent(context)
         provideContent {
+            val (look, state) = WidgetData.latest(first, read)
             WidgetTheme(look) {
                 val palette = LocalWidgetPalette.current
                 val text = palette.text.getColor(context).toArgb()

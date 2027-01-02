@@ -52,10 +52,11 @@ class CurrentWeatherWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val look = WidgetLook.load(context)
-        val state = WeatherWidgets.load(context)
+        val read: suspend () -> Pair<WidgetLook, WeatherWidgetState?> = { WidgetLook.load(context) to WeatherWidgets.load(context) }
+        val first = WidgetData.load(read)
         val open = WeatherWidgets.openIntent(context)
         provideContent {
+            val (look, state) = WidgetData.latest(first, read)
             WidgetTheme(look) { Content(state, open) }
         }
     }

@@ -66,13 +66,16 @@ class RainWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val look = WidgetLook.load(context)
-        val data = runCatching { GeenRegenData.forecastRepository(context).latest() }.getOrNull()
-        val now = Instant.now()
-        val state = WidgetState.of(data, now, ZoneId.systemDefault(), context.getString(R.string.widget_sample_data))
+        val read: suspend () -> Pair<WidgetLook, WidgetState> = {
+            val data = runCatching { GeenRegenData.forecastRepository(context).latest() }.getOrNull()
+            WidgetLook.load(context) to
+                WidgetState.of(data, Instant.now(), ZoneId.systemDefault(), context.getString(R.string.widget_sample_data))
+        }
+        val first = WidgetData.load(read)
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
 
         provideContent {
+            val (look, state) = WidgetData.latest(first, read)
             WidgetTheme(look) {
                 Content(state, launch)
             }

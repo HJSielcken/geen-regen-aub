@@ -64,6 +64,7 @@ internal suspend fun updateWidgets(
     widget: GlanceAppWidget,
     receiver: Class<out GlanceAppWidgetReceiver>,
 ) {
+    WidgetData.changed()
     val glance = GlanceAppWidgetManager(context)
     AppWidgetManager.getInstance(context)
         .getAppWidgetIds(ComponentName(context, receiver))
