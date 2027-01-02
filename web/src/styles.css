@@ -208,9 +208,6 @@ input { font: inherit; color: inherit; }
 .ride-icon.dry { background: var(--dry); color: var(--on-dry); }
 .ride-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 20px; }
 .ride-words strong { font-size: 16px; line-height: 22px; font-weight: 600; text-wrap: balance; }
-/* A long name gives way, the minutes don't. */
-.ride-label { display: flex; white-space: nowrap; }
-.ride-label span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ride-head > .glyph { color: var(--muted); transition: transform 200ms; }
 .ride-head > .glyph.up { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .ride-icon, .ride-head > .glyph { transition: none; } }

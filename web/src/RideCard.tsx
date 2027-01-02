@@ -244,9 +244,9 @@ function Answer({ from, to, label, mode, now, coarse, open, onOpen, onMode, onBa
           <Glyph name={`ic_ride_${mode}`} />
         </span>
         <span class="ride-words">
-          <span class="muted ride-label">
-            <span>{label}</span>
-            {ride.summary && <span>&nbsp;· {ride.summary}</span>}
+          <span class="muted">
+            {label}
+            {ride.summary && ` · ${ride.summary}`}
           </span>
           <strong aria-live="polite">{text}</strong>
         </span>

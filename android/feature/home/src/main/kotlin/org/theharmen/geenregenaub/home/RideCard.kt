@@ -67,7 +67,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -294,18 +293,11 @@ private fun Answer(
     ) {
         ModeIcon(trip.mode, isDry = answer?.isDry == true)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            // A long name gives way, the minutes don't.
-            Row {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                trip.plan.summary?.let { Text(" · $it", style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1) }
-            }
+            Text(
+                listOfNotNull(label, trip.plan.summary).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = muted,
+            )
             Text(
                 text,
                 style = MaterialTheme.typography.titleMedium.copy(lineHeight = 22.sp, lineBreak = LineBreak.Heading),
