@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.map
 import org.theharmen.geenregenaub.data.CachedForecast
 import org.theharmen.geenregenaub.data.LocationSettings
 import org.theharmen.geenregenaub.data.Place
+import org.theharmen.geenregenaub.data.RideChoice
+import org.theharmen.geenregenaub.domain.TravelMode
 import java.time.Instant
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "geenregen")
@@ -54,6 +56,18 @@ internal class ForecastStore(context: Context) {
         dataStore.edit { prefs ->
             val current = prefs[FAVORITES]?.let(StoredJson::decodePlaces).orEmpty()
             prefs[FAVORITES] = StoredJson.encodePlaces(change(current))
+        }
+    }
+
+    val ride: Flow<RideChoice> = dataStore.data
+        .map { prefs -> RideChoice(prefs[RIDE_TO]?.let(StoredJson::decodePlace), TravelMode.fromWire(prefs[RIDE_MODE])) }
+        .distinctUntilChanged()
+
+    suspend fun saveRide(ride: RideChoice) {
+        dataStore.edit { prefs ->
+            val to = ride.to
+            if (to != null) prefs[RIDE_TO] = StoredJson.encodePlace(to) else prefs.remove(RIDE_TO)
+            prefs[RIDE_MODE] = ride.mode.wireName
         }
     }
 
@@ -104,6 +118,8 @@ internal class ForecastStore(context: Context) {
         val FAVORITES = stringPreferencesKey("favorite_places_v1")
         val TEMPORARY_PLACE = stringPreferencesKey("temporary_place_v1")
         val TEMPORARY_FORECAST = stringPreferencesKey("temporary_forecast_v1")
+        val RIDE_TO = stringPreferencesKey("ride_to_v1")
+        val RIDE_MODE = stringPreferencesKey("ride_mode")
         val TEMPORARY_UNTIL = longPreferencesKey("temporary_place_until")
     }
 }

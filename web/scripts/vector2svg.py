@@ -12,7 +12,7 @@ ANDROID = pathlib.Path(__file__).resolve().parents[2] / 'android/feature'
 # The weather icons and facts, and the few icons of the home screen and the map the page uses.
 SOURCES = {
     'forecast': ('wx_', 'ic_fact_'),
-    'home': ('ic_expand', 'ic_map', 'ic_my_location', 'ic_place', 'ic_settings', 'ic_star.'),
+    'home': ('ic_expand', 'ic_map', 'ic_my_location', 'ic_place', 'ic_ride_', 'ic_settings', 'ic_star.'),
     'map': ('ic_back', 'ic_close', 'ic_layer_'),
 }
 OUT = pathlib.Path(__file__).resolve().parents[1] / 'src/icons'

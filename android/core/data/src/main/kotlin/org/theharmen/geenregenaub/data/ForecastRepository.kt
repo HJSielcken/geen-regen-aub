@@ -83,6 +83,11 @@ interface PlaceRepository {
     /** Forgets the saved place at the same spot as [place]. */
     suspend fun removeFavorite(place: Place)
 
+    /** The last ride chosen for "Het droge ritje"; it stays on the phone. */
+    val ride: Flow<RideChoice>
+
+    suspend fun saveRide(ride: RideChoice)
+
     companion object {
         /** How long a place picked on the map stays before the default comes back. */
         val TEMPORARY_DURATION: Duration = Duration.ofHours(1)

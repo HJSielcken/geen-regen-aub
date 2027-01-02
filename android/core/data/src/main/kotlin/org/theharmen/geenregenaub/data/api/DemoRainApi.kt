@@ -8,6 +8,7 @@ import java.time.Duration
 import java.time.temporal.ChronoUnit
 import kotlin.math.PI
 import kotlin.math.max
+import kotlin.math.roundToLong
 import kotlin.math.sin
 
 /**
@@ -19,7 +20,8 @@ internal class DemoRainApi(private val clock: Clock = Clock.systemUTC()) : RainA
         delay(400)
         val now = clock.instant()
         val issued = now.truncatedTo(ChronoUnit.MINUTES).minus(Duration.ofMinutes(now.atZone(clock.zone).minute % 5L))
-        val phase = (issued.epochSecond / 300) % 24
+        // The showers drift east: the further east, the later the same rain.
+        val phase = Math.floorMod(issued.epochSecond / 300 - ((lon - 5.12) * 20).roundToLong(), 24L)
         val values = (0 until 25).map { i ->
             val x = ((i + phase) % 24) / 24.0
             val shower = max(0.0, sin(2 * PI * x) * 6.0 - 1.5)

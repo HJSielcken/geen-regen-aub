@@ -10,6 +10,20 @@
     <string name="home_updated_ago">Bijgewerkt %1$d min geleden</string>
     <string name="home_stale">De radar loopt achter: dit is de laatst bekende verwachting.</string>
     <string name="home_demo">Voorbeelddata: deze build heeft geen relay-sleutel, dus dit is geen echte verwachting.</string>
+    <string name="ride_title">Het droge ritje</string>
+    <string name="ride_question">Wanneer vertrek je droog?</string>
+    <string name="ride_where">Waarheen?</string>
+    <string name="ride_clear">Bestemming wissen</string>
+    <string name="ride_to">Naar %1$s</string>
+    <string name="ride_from">Van %1$s</string>
+    <string name="ride_bike">Fietsen</string>
+    <string name="ride_walk">Lopen</string>
+    <string name="ride_back">Terugweg</string>
+    <string name="ride_there">Heenweg</string>
+    <string name="ride_change">Wijzig</string>
+    <string name="ride_details_open">Toon vertrektijden</string>
+    <string name="ride_details_close">Verberg vertrektijden</string>
+    <string name="ride_straight">Geschat langs een rechte lijn, niet je echte route.</string>
     <string name="home_choose_place">Kies plaats</string>
 
     <string name="home_permission_title">Waar ben je?</string>
