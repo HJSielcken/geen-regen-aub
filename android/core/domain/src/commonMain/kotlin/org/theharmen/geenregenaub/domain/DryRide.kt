@@ -10,9 +10,9 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
-/** How you travel, with an easy pace for it. */
+/** How you travel, with an everyday pace for it. */
 enum class TravelMode(val wireName: String, val kmh: Double, val dutch: String) {
-    BIKE("bike", 16.0, "fietsen"),
+    BIKE("bike", 18.0, "fietsen"),
     WALK("walk", 5.0, "lopen"),
     ;
 
@@ -51,7 +51,7 @@ class RidePlan(
         else -> null
     }
 
-    /** Where to ask the rain: about a kilometre apart; none when there is a [problem]. */
+    /** Where to ask the rain: a kilometre or two apart; none when there is a [problem]. */
     val points: List<RidePoint> = if (problem != null) {
         emptyList()
     } else {
@@ -74,7 +74,7 @@ class RidePlan(
 
         /** For the fallback source, which answers only so many questions an hour. */
         const val FEW_POINTS = 3
-        private const val DETOUR = 1.3
+        private const val DETOUR = 1.2
         private const val NEAR_KM = 0.3
         private const val KM_PER_DEGREE = 111.2
         private val MAX_DURATION = 90.minutes
