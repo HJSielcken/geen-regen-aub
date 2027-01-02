@@ -272,13 +272,14 @@ function Answer({ from, to, label, mode, now, coarse, open, onOpen, onMode, onBa
                   </label>
                 ))}
               </div>
-              <span class="grow" />
-              <button class="ride-action" onClick={onBack}>
-                {label.startsWith('Van') ? 'Heenweg' : 'Terugweg'}
-              </button>
-              <button class="ride-action" onClick={onChange}>
-                Wijzig
-              </button>
+              <div class="ride-buttons">
+                <button class="ride-action" onClick={onBack}>
+                  {label.startsWith('Van') ? 'Heenweg' : 'Terugweg'}
+                </button>
+                <button class="ride-action" onClick={onChange}>
+                  Wijzig
+                </button>
+              </div>
             </div>
             <p class="muted small">Geschat langs een rechte lijn, niet je echte route.</p>
           </div>

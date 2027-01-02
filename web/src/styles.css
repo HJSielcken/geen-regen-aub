@@ -218,8 +218,8 @@ input { font: inherit; color: inherit; }
 .ride-more p { margin: 0 0 8px; }
 .ride-more p.small { margin: 4px 0 0; }
 .ride-chart-room { height: 116px; }
-.ride-actions { display: flex; align-items: center; margin-top: 4px; }
-.ride-actions .grow { flex: 1; }
+.ride-actions { display: flex; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+.ride-buttons { display: flex; margin-left: auto; }
 .ride-action { min-height: 48px; padding: 0 8px; border: 0; background: none; color: var(--primary); font-size: 14px; font-weight: 500; }
 .ride-modes { display: flex; height: 32px; padding: 2px; border-radius: 16px; background: var(--card-high); }
 .ride-modes label { position: relative; display: grid; place-items: center; padding: 0 12px; border-radius: 14px; font-weight: 500; color: var(--muted); cursor: pointer; }

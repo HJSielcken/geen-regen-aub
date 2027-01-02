@@ -46,8 +46,8 @@ class RidePlan(
 
     /** Why there is nothing to work out, or null. */
     val problem: String? = when {
-        straightKm < 0.3 -> "Je bent er al."
-        duration > MAX_DURATION -> "Te ver: de radar kijkt maar 2 uur vooruit."
+        straightKm < NEAR_KM -> "Je bent er al."
+        duration > MAX_DURATION -> "Te ver om met de radar te voorspellen."
         else -> null
     }
 
@@ -62,8 +62,12 @@ class RidePlan(
         }
     }
 
-    /** "± 25 min fietsen", or null when it is no ride. */
-    val summary: String? = if (problem != null) null else "± ${duration.inWholeMinutesRounded().coerceAtLeast(1)} min ${mode.dutch}"
+    /** "± 25 min fietsen", also when that is too far; null when you are there already. */
+    val summary: String? = when {
+        straightKm < NEAR_KM -> null
+        duration < 2.hours -> "± ${duration.inWholeMinutesRounded().coerceAtLeast(1)} min ${mode.dutch}"
+        else -> "± ${(duration / 1.hours).roundToInt()} uur ${mode.dutch}"
+    }
 
     companion object {
         const val MAX_POINTS = 12
@@ -71,6 +75,7 @@ class RidePlan(
         /** For the fallback source, which answers only so many questions an hour. */
         const val FEW_POINTS = 3
         private const val DETOUR = 1.3
+        private const val NEAR_KM = 0.3
         private const val KM_PER_DEGREE = 111.2
         private val MAX_DURATION = 90.minutes
 
@@ -107,9 +112,12 @@ data class RideDeparture(
         }
 }
 
+/** Less than this is "een paar spatten". */
+private const val SPATTER_MM = 0.2
+
 /** "een paar spatten" up to "doorweekt". */
 private fun wetness(mm: Double): String = when {
-    mm < 0.2 -> "een paar spatten"
+    mm < SPATTER_MM -> "een paar spatten"
     mm < 1.0 -> "een beetje nat"
     mm < 2.5 -> "nat"
     else -> "doorweekt"
@@ -161,7 +169,7 @@ data class RideAnswer(
             fun answer(text: String, advised: Int?, note: String? = coarse) =
                 RideAnswer(text, note, advised != null && dry[advised], departures, advised)
 
-            if (dry.all { it }) return answer("Droog ritje: vertrek tot minstens ${clock(departures.last().at)}.", 0)
+            if (dry.all { it }) return answer("Tot minstens ${clock(departures.last().at)} kun je droog weg.", 0)
             if (dry.first()) {
                 val last = dry.indexOf(false) - 1
                 return if (departures[last].at - now >= SHORT) {
@@ -195,17 +203,22 @@ data class RideAnswer(
             val advised = if (waitingHelps) best else 0
             val chosen = departures[advised]
             val moment = if (at(advised).startsWith("rond")) at(advised) else "om ${at(advised)}"
+            // As far as the radar sees: after that it may well get dry.
+            val until = "Tot ${at(departures.lastIndex)}"
             if (chosen.type == PrecipType.SNOW) {
-                val text = if (waitingHelps) "Minst sneeuw $moment." else "Sneeuw onderweg. Wachten helpt niet."
+                val text = if (waitingHelps) "Minst sneeuw $moment." else "$until sneeuwt het onderweg."
                 return answer(text, advised, "Het kan glad zijn.")
             }
             val wet = wetness(chosen.mm)
             val text = when {
-                waitingHelps -> "Droog lukt niet. Minst nat $moment: $wet."
-                chosen.mm < 0.2 -> "Droog lukt niet. Wachten helpt niet: je krijgt $wet."
-                else -> "Droog lukt niet. Wachten helpt niet: je wordt $wet."
+                waitingHelps && chosen.mm < SPATTER_MM -> "Bijna droog: vertrek $moment, $wet."
+                waitingHelps -> "Vertrek $moment, dan word je het minst nat."
+                chosen.mm < SPATTER_MM -> "$until krijg je onderweg $wet."
+                else -> "$until word je onderweg $wet."
             }
-            return answer(text, advised, here ?: coarse)
+            // The page may show a dry gap at that moment, too short for the whole ride.
+            val dryStart = "Bij vertrek is het droog, onderweg niet.".takeIf { isDryAt(forecasts.first(), chosen.at) == true }
+            return answer(text, advised, dryStart ?: coarse)
         }
 
         private fun departures(plan: RidePlan, forecasts: List<RainForecast>, now: Instant, clock: (Instant) -> String): List<RideDeparture> {

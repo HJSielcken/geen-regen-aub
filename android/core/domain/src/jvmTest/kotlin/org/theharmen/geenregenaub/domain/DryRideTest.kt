@@ -50,16 +50,19 @@ class DryRideTest {
         assertEquals("Je bent er al.", plan(km = 0.2).problem)
         assertNull(plan(km = 0.31).problem)
         assertNull(plan(km = 18.4).problem)
-        assertEquals("Te ver: de radar kijkt maar 2 uur vooruit.", plan(km = 18.6).problem)
+        assertEquals("Te ver om met de radar te voorspellen.", plan(km = 18.6).problem)
         assertTrue(plan(km = 18.6).points.isEmpty())
-        assertEquals("Te ver: de radar kijkt maar 2 uur vooruit.", RideAnswer.of(plan(km = 50.0), emptyList(), issued, ::clock).text)
+        assertNull(plan(km = 0.2).summary)
+        assertEquals("± 109 min lopen", plan(km = 7.0, mode = TravelMode.WALK).summary)
+        assertEquals("± 5 uur lopen", plan(km = 18.6, mode = TravelMode.WALK).summary)
+        assertEquals("Te ver om met de radar te voorspellen.", RideAnswer.of(plan(km = 50.0), emptyList(), issued, ::clock).text)
     }
 
     @Test
     fun `dry all along`() {
         val a = ride(1 to 0.0)
         // The ride takes 24 minutes and the radar sees until 16:05.
-        assertEquals("Droog ritje: vertrek tot minstens 15:35.", a.text)
+        assertEquals("Tot minstens 15:35 kun je droog weg.", a.text)
         assertTrue(a.isDry)
         assertEquals(0, a.advised)
         assertEquals("Nu · droog · aankomst 14:24", a.departures[0].readout)
@@ -86,14 +89,24 @@ class DryRideTest {
     @Test
     fun `never dry`() {
         val a = ride(8 to 6.0, 8 to 0.3, 1 to 6.0)
-        assertEquals("Droog lukt niet. Minst nat om 14:40: een paar spatten.", a.text)
+        assertEquals("Bijna droog: vertrek om 14:40, een paar spatten.", a.text)
         assertFalse(a.isDry)
-        assertEquals("Droog lukt niet. Wachten helpt niet: je wordt nat.", ride(1 to 5.0).text)
-        assertEquals("Droog lukt niet. Wachten helpt niet: je wordt doorweekt.", ride(1 to 12.0).text)
-        assertEquals("Droog lukt niet. Wachten helpt niet: je krijgt een paar spatten.", ride(1 to 0.3).text)
+        assertEquals("Tot rond 15:35 word je onderweg nat.", ride(1 to 5.0).text)
+        assertEquals("Tot rond 15:35 word je onderweg doorweekt.", ride(1 to 12.0).text)
+        assertEquals("Tot rond 15:35 krijg je onderweg een paar spatten.", ride(1 to 0.3).text)
         // A little less rain is no reason to wait.
-        assertEquals("Droog lukt niet. Wachten helpt niet: je wordt nat.", ride(8 to 5.0, 1 to 4.0).text)
+        assertEquals("Tot rond 15:35 word je onderweg nat.", ride(8 to 5.0, 1 to 4.0).text)
         assertEquals("Nu · nat · 2,0 mm", ride(1 to 5.0).departures[0].readout)
+    }
+
+    @Test
+    fun `a dry gap too short for the ride`() {
+        // Dry here from 14:30 to 14:45, and the ride takes 24 minutes.
+        val a = ride(6 to 3.0, 4 to 0.0, 1 to 0.5)
+        assertEquals("Bijna droog: vertrek om 14:30, een paar spatten.", a.text)
+        assertEquals("Bij vertrek is het droog, onderweg niet.", a.note)
+        // Wet at the advised departure, whatever it is now.
+        assertNull(ride(8 to 6.0, 8 to 0.3, 1 to 6.0).note)
     }
 
     @Test
@@ -102,14 +115,14 @@ class DryRideTest {
         assertEquals("Hagel onderweg. Wacht liever even.", hail.text)
         assertNull(hail.advised)
         val snow = ride(1 to 2.0, type = PrecipType.SNOW)
-        assertEquals("Sneeuw onderweg. Wachten helpt niet.", snow.text)
+        assertEquals("Tot rond 15:35 sneeuwt het onderweg.", snow.text)
         assertEquals("Het kan glad zijn.", snow.note)
         assertEquals("Minst sneeuw om 14:40.", ride(8 to 6.0, 8 to 0.3, 1 to 6.0, type = PrecipType.SNOW).text)
         // Hail now, rain later: never advise the hail, however little.
         val p = plan()
         val types = List(10) { PrecipType.HAIL } + List(15) { PrecipType.RAIN }
         val mixed = RideAnswer.of(p, p.points.map { forecast(steps(10 to 0.5, 1 to 3.0)).copy(types = types) }, issued, ::clock)
-        assertEquals("Droog lukt niet. Minst nat om 14:50: nat.", mixed.text)
+        assertEquals("Vertrek om 14:50, dan word je het minst nat.", mixed.text)
     }
 
     @Test
@@ -122,7 +135,7 @@ class DryRideTest {
         assertEquals("Wacht tot 14:15, dan blijf je droog.", later.text)
         assertEquals("Hier is het droog, onderweg niet.", later.note)
         // The shower there is over before you arrive.
-        assertEquals("Droog ritje: vertrek tot minstens 15:35.", answer(steps(4 to 3.0, 1 to 0.0)).text)
+        assertEquals("Tot minstens 15:35 kun je droog weg.", answer(steps(4 to 3.0, 1 to 0.0)).text)
     }
 
     @Test
