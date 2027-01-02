@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
@@ -52,6 +53,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -153,6 +155,7 @@ fun HomeScreen(
             query = query,
             results = results,
             onQueryChange = viewModel::onQueryChange,
+            onSearch = { viewModel.showFirstResult { showPlaces = false } },
             onUseCurrentLocation = {
                 showPlaces = false
                 viewModel.showCurrentLocation()
@@ -270,6 +273,8 @@ private fun Header(
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         val place = state.forecast?.place
@@ -277,15 +282,16 @@ private fun Header(
         val following = state.settings.useCurrentLocation && temporary == null
         val label = when {
             temporary?.isCurrentLocation == true -> place?.takeIf { it.isCurrentLocation }?.shortName()
-                ?: stringResource(R.string.places_current)
+                ?: stringResource(R.string.places_here)
             temporary != null -> temporary.shortName()
             !following -> state.settings.chosenPlace?.shortName() ?: stringResource(R.string.home_choose_place)
             place != null -> place.shortName()
-            else -> stringResource(R.string.places_current)
+            else -> stringResource(R.string.places_here)
         }
         AssistChip(
             onClick = onChoosePlace,
-            label = { Text(label, maxLines = 1) },
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            modifier = Modifier.widthIn(max = 180.dp),
             leadingIcon = {
                 Icon(
                     painterResource(

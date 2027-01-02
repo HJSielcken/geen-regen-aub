@@ -35,8 +35,8 @@ class RainAnswerTest {
 
     private fun hours(change: (Int) -> WeatherHour = { hour(it) }) = (0..14).map(change)
 
-    private fun answer(f: RainForecast, now: Instant = issued, weather: List<WeatherHour> = hours(), fetched: Instant = now) =
-        RainAnswer.of(f, now, weather, fetched, ::clock) { (it + offset).toString().substring(11, 13).toInt() }
+    private fun answer(f: RainForecast, now: Instant = issued, weather: List<WeatherHour> = hours(), fetched: Instant = now, feels: Double? = 9.6) =
+        RainAnswer.of(f, now, weather, fetched, ::clock, { (it + offset).toString().substring(11, 13).toInt() }, 12.2, feels)
 
     private fun advice(vararg runs: Pair<Int, Double>) = answer(forecast(steps(*runs))).advice!!
 
@@ -62,7 +62,7 @@ class RainAnswerTest {
     @Test
     fun `dry now and again after the shower`() {
         val a = advice(4 to 0.0, 5 to 3.0, 1 to 0.0)
-        assertEquals("Ga nu, of wacht tot 14:45.", a.text)
+        assertEquals("Nog 20 min droog, of wacht tot 14:45.", a.text)
         assertEquals(listOf(0..3, 9..24), a.gaps)
         assertEquals(9, a.step)
     }
@@ -109,7 +109,13 @@ class RainAnswerTest {
 
     @Test
     fun `no gap`() {
-        assertEquals("Voorlopig geen droog gaatje.", advice(1 to 3.0).text)
+        val wet = forecast(steps(1 to 3.0))
+        fun text(weather: List<WeatherHour>) = answer(wet, weather = weather).advice!!.text
+        assertEquals("Voorlopig geen droog gaatje.", text(emptyList()))
+        assertEquals("Voorlopig geen droog gaatje.", text(hours { hour(it, probability = 60) }))
+        // Dry after the radar's 16:05, two hours in a row: not the single dry hour at 17:00.
+        val later = hours { hour(it, probability = if (it == 3 || it >= 5) 10 else 60) }
+        assertEquals("Voorlopig geen droog gaatje. Waarschijnlijk droog vanaf een uur of 7.", text(later))
         val dip = advice(8 to 6.0, 4 to 1.5, 1 to 5.0)
         assertEquals("Geen droog gaatje. Minst nat rond 14:45.", dip.text)
         assertFalse(dip.isDry)
@@ -198,19 +204,20 @@ class RainAnswerTest {
         val a = answer(dry)
         assertEquals("Droog", a.headline)
         assertEquals("Blijft de komende 12 uur waarschijnlijk droog.", a.advice!!.text)
-        assertEquals("Droog tot minstens 16:05 · de was kan buiten", a.detail)
+        assertEquals("12°, voelt als 10° · de was kan buiten", a.detail)
         assertEquals(12, a.outlook!!.size)
-        assertEquals(12, a.dryHours)
+        assertEquals(12.0, a.dryHours, 0.0)
         assertEquals(issued, a.outlook.first().start)
+        assertEquals("12° · de was kan buiten", answer(dry, feels = 12.4).detail)
     }
 
     @Test
-    fun `an hourly chance is about the hour before it`() {
-        val chance = answer(dry, weather = hours { hour(it, probability = if (it >= 5) 40 else 5) })
+    fun `an hourly chance is about the hour it starts`() {
+        val chance = answer(dry, weather = hours { hour(it, probability = if (it >= 4) 40 else 5) })
         assertEquals("Droog tot een uur of 6, daarna kans op regen.", chance.advice!!.text)
-        assertEquals("Droog tot minstens 16:05 · de was kan buiten", chance.detail)
-        assertEquals(4, chance.dryHours)
-        val rain = answer(dry, weather = hours { hour(it, probability = if (it >= 11) 80 else 5, mm = 2.84) })
+        assertEquals("12°, voelt als 10° · de was kan buiten", chance.detail)
+        assertEquals(4.0, chance.dryHours, 0.0)
+        val rain = answer(dry, weather = hours { hour(it, probability = if (it >= 10) 80 else 5, mm = 2.84) })
         assertEquals("Droog tot een uur of 12, daarna waarschijnlijk regen.", rain.advice!!.text)
         assertEquals("00:00 · 80% kans · 2,8 mm", rain.outlook!![10].readout(::clock))
         assertEquals("15:00 · droog", rain.outlook[1].readout(::clock))
@@ -218,8 +225,11 @@ class RainAnswerTest {
 
     @Test
     fun `a wet spell is judged by more than its first hour`() {
-        val building = hours { hour(it, probability = listOf(5, 5, 5, 5, 5, 35, 60, 80).getOrElse(it) { 80 }, mm = 1.0) }
+        val building = hours { hour(it, probability = listOf(5, 5, 5, 5, 35, 60, 80).getOrElse(it) { 80 }, mm = 1.0) }
         assertEquals("Droog tot een uur of 6, daarna waarschijnlijk regen.", answer(dry, weather = building).advice!!.text)
+        // Near certain is no "kans op", also when the model expects next to nothing.
+        val trace = hours { hour(it, probability = if (it >= 4) 94 else 5, mm = 0.0) }
+        assertEquals("Droog tot een uur of 6, daarna waarschijnlijk regen.", answer(dry, weather = trace).advice!!.text)
     }
 
     @Test
@@ -227,7 +237,9 @@ class RainAnswerTest {
         val a = answer(dry, weather = hours { hour(it, probability = 80, mm = 1.0) })
         assertEquals("Na 16:05 waarschijnlijk regen.", a.advice!!.text)
         assertEquals(listOf(0, 0, 80), a.outlook!!.take(3).map { it.probability })
-        assertEquals("Droog tot minstens 16:05", a.detail)
+        assertEquals("12°, voelt als 10°", a.detail)
+        // Shaded as far as the radar sees: two hours and five minutes.
+        assertEquals(2 + 5 / 60.0, a.dryHours, 0.001)
         val snow = hours { hour(it, probability = 40, condition = WeatherCondition.SNOW) }
         assertEquals("Na 16:05 kans op sneeuw.", answer(dry, weather = snow).advice!!.text)
     }
@@ -237,6 +249,7 @@ class RainAnswerTest {
         for (weather in listOf(emptyList(), hours().take(6), hours { hour(it, probability = null) })) {
             val a = answer(dry, weather = weather)
             assertEquals("Droog zover de radar kijkt.", a.advice!!.text)
+            assertEquals("Droog tot minstens 16:05", a.detail)
             assertNull(a.outlook)
             assertTrue(a.isAllDry)
         }
@@ -251,6 +264,6 @@ class RainAnswerTest {
             hours { hour(it, wind = 45.0) },
             hours { hour(it, condition = WeatherCondition.FOG) },
         )
-        for (weather in bad) assertEquals("Droog tot minstens 16:05", answer(dry, weather = weather).detail)
+        for (weather in bad) assertEquals("12°, voelt als 10°", answer(dry, weather = weather).detail)
     }
 }

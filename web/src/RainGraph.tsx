@@ -1,5 +1,5 @@
 import { rainGraphFraction, rainGraphTop, rainTypeRuns, smoothPath, soften } from 'bridge';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { PrecipType } from './api';
 import { PALETTE, PRECIP_DUTCH, THRESHOLDS } from './colors';
 import { clock, mmPerHour } from './format';
@@ -56,6 +56,8 @@ export function RainGraph(props: Props) {
   const legendOpen = props.onLegendOpen ? !!props.legendOpen : ownLegend;
   const setLegend = props.onLegendOpen ?? setOwnLegend;
   const [box, width] = useWidth();
+  // The page can hold more than one graph, each with its own gradients.
+  const id = useId();
   const dragging = useRef(false);
   useEffect(() => setOwn(null), [startMs]);
   const steered = onSelect !== undefined;
@@ -76,7 +78,10 @@ export function RainGraph(props: Props) {
   for (let k = 0; k + 1 < gaps.length; k += 2) if (gaps[k + 1] < n) bands.push({ first: gaps[k], last: gaps[k + 1] });
   const ys = soft.map((h, i) => (bands.some((b) => i >= b.first && i <= b.last) ? H : H - h));
   const wet = ys.some((y) => y < H);
-  const line = n > 0 ? smoothPath(xs, ys) : '';
+  // The rain after a gap starts late in the gap's last step, not halfway the green.
+  const points = xs.map((x, i) => [x, ys[i]]);
+  for (const b of bands.toReversed()) if (b.last < n - 1) points.splice(b.last + 1, 0, [xs[b.last] + 0.6 * step, H]);
+  const line = n > 0 ? smoothPath(points.map((p) => p[0]), points.map((p) => p[1])) : '';
   const area = `${line} L${xs[n - 1] ?? 0} ${H} L0 ${H} Z`;
   const flat = rainTypeRuns(values, types.map((t) => t ?? null));
   const runs: { type: PrecipType; first: number; last: number }[] = [];
@@ -150,12 +155,12 @@ export function RainGraph(props: Props) {
                 const right = run.last === n - 1 ? W + step : xs[run.last] + step / 2;
                 return (
                   <>
-                    <linearGradient id={`rain-${k}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={H}>
+                    <linearGradient id={`${id}-rain-${k}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={H}>
                       {stops.map((s) => (
                         <stop offset={s.at} stop-color={s.color} />
                       ))}
                     </linearGradient>
-                    <clipPath id={`run-${k}`}>
+                    <clipPath id={`${id}-run-${k}`}>
                       <rect x={left} y={-step} width={right - left} height={H + 2 * step} />
                     </clipPath>
                   </>
@@ -170,12 +175,12 @@ export function RainGraph(props: Props) {
             ))}
             {wet &&
               runs.map((_, k) => (
-                <g clip-path={`url(#run-${k})`}>
-                  <path d={area} fill={`url(#rain-${k})`} opacity="0.8" />
+                <g clip-path={`url(#${id}-run-${k})`}>
+                  <path d={area} fill={`url(#${id}-rain-${k})`} opacity="0.8" />
                   <path
                     d={line}
                     fill="none"
-                    stroke={`url(#rain-${k})`}
+                    stroke={`url(#${id}-rain-${k})`}
                     stroke-width="2.5"
                     stroke-linecap="round"
                     stroke-linejoin="round"

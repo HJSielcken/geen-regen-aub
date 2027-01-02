@@ -54,7 +54,11 @@ class WeatherParsingTest {
         assertEquals(2, forecast.hours.size)
         assertEquals(Instant.ofEpochSecond(1793656800), forecast.hours[1].time)
         assertEquals(WeatherCondition.LIGHT_RAIN, forecast.hours[1].condition)
-        assertEquals(55, forecast.hours[1].precipitationProbability)
+        // Rain counts for the hour that starts here, where Open-Meteo looks back an hour.
+        assertEquals(55, forecast.hours[0].precipitationProbability)
+        assertEquals(0.4, forecast.hours[0].precipitationMm!!, 0.0)
+        assertNull(forecast.hours[1].precipitationProbability)
+        assertEquals(1.2, forecast.hours[1].precipitationMm!!, 0.0)
 
         // Local midnight (UTC+1) maps back to the calendar date.
         assertEquals(LocalDate.of(2026, 11, 2), forecast.days[0].date)

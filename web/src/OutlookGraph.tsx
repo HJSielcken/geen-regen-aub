@@ -23,7 +23,7 @@ function barPath(x: number, width: number, height: number): string {
 
 interface Props {
   bars: OutlookBar[];
-  /** So many hours from now on stay dry, shaded as the gap on the 2-hour graph. */
+  /** So many hours (not always whole) from the first bar stay dry, shaded as the gap on the 2-hour graph. */
   dryHours: number;
   /** What the chart comes down to, for screen readers. */
   summary: string;

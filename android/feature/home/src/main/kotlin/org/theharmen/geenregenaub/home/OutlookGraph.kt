@@ -48,13 +48,13 @@ private val clock = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
  * The next 12 hours, in place of a 2-hour graph with nothing on it: a bar per hour, as high as the
- * chance of rain and in the radar's colour for how much. The first [dryHours] are shaded like the dry
+ * chance of rain and in the radar's colour for how much. The first [dryHours] (not always whole) are shaded like the dry
  * gap on the 2-hour graph. Tap or slide to read an hour. The web page draws the same (OutlookGraph.tsx).
  */
 @Composable
 internal fun OutlookGraph(
     hours: List<OutlookHour>,
-    dryHours: Int,
+    dryHours: Double,
     zone: ZoneId,
     summary: String,
     legendOpen: MutableState<Boolean>,
@@ -104,7 +104,7 @@ internal fun OutlookGraph(
                     },
             ) {
                 val slot = size.width / hours.size
-                val dryBand = 0f..dryHours * slot
+                val dryBand = 0f..(dryHours * slot).toFloat()
                 if (dryHours > 0) drawDryBand(dryBand, dry)
                 selected?.let { i ->
                     drawRoundRect(

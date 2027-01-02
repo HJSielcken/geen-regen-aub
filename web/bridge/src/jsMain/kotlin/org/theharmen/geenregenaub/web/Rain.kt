@@ -3,6 +3,8 @@ package org.theharmen.geenregenaub.web
 import org.theharmen.geenregenaub.domain.ForecastSource
 import org.theharmen.geenregenaub.domain.Headline
 import org.theharmen.geenregenaub.domain.Intensity
+import org.theharmen.geenregenaub.domain.MapLabel
+import org.theharmen.geenregenaub.domain.PlaceName
 import org.theharmen.geenregenaub.domain.PrecipType
 import org.theharmen.geenregenaub.domain.RainAnswer
 import org.theharmen.geenregenaub.domain.RainForecast
@@ -73,7 +75,10 @@ fun rainSummary(
     )
 }
 
-/** The hourly weather forecast as Open-Meteo gives it: one entry per hour in each list, times in seconds. */
+/**
+ * The hourly weather forecast: one entry per hour in each list, times in seconds. [probability] and
+ * [mm] are about the hour that starts at [time] (api.ts sees to that).
+ */
 @JsExport
 class HourlyWeather(
     val fetchedAtMs: Double,
@@ -84,6 +89,9 @@ class HourlyWeather(
     val temperature: Array<Double>,
     val windKmh: Array<Double?>,
     val isDay: Array<Int>,
+    /** The current weather's. */
+    val temperatureNow: Double?,
+    val feelsLike: Double?,
 )
 
 /** One bar of the 12-hour outlook. */
@@ -118,8 +126,8 @@ class HomeAnswer(
     val gaps: Array<Int>,
     /** The bars that replace the 2-hour graph when it would be empty, or null. */
     val outlook: Array<OutlookBar>?,
-    /** The bars to shade as dry, from now on. */
-    val dryHours: Int,
+    /** How far to shade as dry, in bars from the first; not always a whole number. */
+    val dryHours: Double,
 )
 
 /** [weather] is for the same place, or null while there is none; [hourOf] gives a moment's local hour. */
@@ -155,6 +163,8 @@ fun homeAnswer(
         weatherFetchedAt = Instant.fromEpochMilliseconds((weather?.fetchedAtMs ?: 0.0).toLong()),
         clock = write,
         hourOf = { hourOf(ms(it)) },
+        temperature = weather?.temperatureNow,
+        feelsLike = weather?.feelsLike,
     )
     val advice = answer.advice
     return HomeAnswer(
@@ -173,6 +183,15 @@ fun homeAnswer(
         dryHours = answer.dryHours,
     )
 }
+
+/** "Nu", "Gemeten, 10 min geleden" or "Verwachting, over 25 min" for a radar frame. */
+@JsExport
+fun mapLabel(timeMs: Double, observed: Boolean, nowMs: Double): String =
+    MapLabel.dutch(Instant.fromEpochMilliseconds(timeMs.toLong()), observed, Instant.fromEpochMilliseconds(nowMs.toLong()))
+
+/** "Amsterdam, Amsterdam, Noord-Holland" without the repetition. */
+@JsExport
+fun placeName(name: String): String = PlaceName.tidy(name)
 
 /** Height of a rain value on the graph, 0 to 1, on the app's logarithmic scale. */
 @JsExport

@@ -6,7 +6,7 @@ package org.theharmen.geenregenaub.domain
  */
 enum class AirQualityLevel(val upTo: Int, val dutch: String, val advice: String, val rgb: Int) {
     GOOD(20, "Goed", "Prima lucht om buiten actief te zijn.", 0x50F0E6),
-    FAIR(40, "Redelijk", "Prima lucht om buiten actief te zijn.", 0x50CCAA),
+    FAIR(40, "Redelijk", "Je kunt gewoon naar buiten.", 0x50CCAA),
     MODERATE(60, "Matig", "Gevoelige mensen doen het buiten beter wat rustiger aan.", 0xF0E641),
     POOR(80, "Slecht", "Beperk zware inspanning buiten.", 0xFF5050),
     VERY_POOR(100, "Zeer slecht", "Vermijd zware inspanning buiten.", 0x960032),

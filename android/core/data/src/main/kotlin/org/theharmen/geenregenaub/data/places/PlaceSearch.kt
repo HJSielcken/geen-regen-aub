@@ -6,6 +6,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.theharmen.geenregenaub.data.Place
+import org.theharmen.geenregenaub.domain.PlaceName
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -74,7 +75,7 @@ internal class PdokPlaceSearch : PlaceSearch {
             json.decodeFromString(Body.serializer(), body).response.docs.mapNotNull { doc ->
                 val match = doc.centroid?.let { point.find(it) } ?: return@mapNotNull null
                 val (lon, lat) = match.destructured
-                Place(doc.weergavenaam, lat.toDouble(), lon.toDouble(), isCurrentLocation = false)
+                Place(PlaceName.tidy(doc.weergavenaam), lat.toDouble(), lon.toDouble(), isCurrentLocation = false)
             }
     }
 }

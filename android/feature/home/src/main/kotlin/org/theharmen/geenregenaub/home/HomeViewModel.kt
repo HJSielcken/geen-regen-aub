@@ -150,6 +150,25 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         query.value = value
     }
 
+    /** The search key on the keyboard: shows the first place found, then runs [onShown]. */
+    fun showFirstResult(onShown: () -> Unit) {
+        val wanted = query.value
+        if (wanted.isBlank()) return
+        viewModelScope.launch {
+            // The list under the field is about these letters, or is about to say what went wrong.
+            val place = try {
+                places.search(wanted).firstOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (place == null || query.value != wanted) return@launch
+            show(place)
+            onShown()
+        }
+    }
+
     /**
      * Shows [place] now: the default place itself, or else temporarily, so the default stays
      * what it is (the star in the place sheet changes that).

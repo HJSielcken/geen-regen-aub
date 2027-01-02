@@ -663,16 +663,6 @@ private fun SyncedGraph(forecast: RainForecast, frameTime: Instant, onSelectTime
 }
 
 @Composable
-internal fun frameLabel(time: Instant, observed: Boolean, issuedAt: Instant): String {
-    val minutes = Duration.between(issuedAt, time).toMinutes().toInt()
-    return when {
-        observed && minutes == 0 -> stringResource(R.string.map_now)
-        observed -> stringResource(R.string.map_observed_ago, -minutes)
-        else -> stringResource(R.string.map_forecast_in, minutes)
-    }
-}
-
-@Composable
 private fun Message(text: String) {
     Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 4.dp))
 }

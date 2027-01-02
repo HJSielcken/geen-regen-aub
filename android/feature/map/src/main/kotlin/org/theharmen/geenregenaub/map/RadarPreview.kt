@@ -27,10 +27,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.theharmen.geenregenaub.domain.MapLabel
 import org.theharmen.geenregenaub.ui.theme.isAppInDarkTheme
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.time.Clock
+import kotlin.time.toKotlinInstant
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -96,7 +99,7 @@ fun RadarPreview(onOpen: () -> Unit, modifier: Modifier = Modifier, selectedTime
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            frameLabel(frame.time, frame.observed, frames.issuedAt),
+                            MapLabel.dutch(frame.time.toKotlinInstant(), frame.observed, Clock.System.now()),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

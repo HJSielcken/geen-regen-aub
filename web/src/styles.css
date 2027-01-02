@@ -64,7 +64,7 @@ input { font: inherit; color: inherit; }
 
 /* Header: the app's name, the place chip, the map and settings buttons. */
 .top { display: flex; align-items: center; gap: 4px; min-height: 48px; }
-.title { flex: 1; font-size: 16px; font-weight: 600; color: var(--primary); }
+.title { flex: 1 0 auto; white-space: nowrap; font-size: 16px; font-weight: 600; color: var(--primary); }
 .glyph { display: inline-block; flex: none; }
 .glyph svg { width: 100%; height: 100%; display: block; }
 .icon-button {
@@ -72,7 +72,7 @@ input { font: inherit; color: inherit; }
   display: grid; place-items: center; color: var(--muted);
 }
 .icon-button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
-.place { position: relative; min-width: 0; }
+.place { position: relative; flex: 0 1 auto; min-width: 0; }
 .place-chip {
   display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px;
   border: 1px solid var(--outline); border-radius: 8px; background: none;
@@ -89,6 +89,10 @@ input { font: inherit; color: inherit; }
 .place-panel li .link { width: 100%; text-align: left; color: var(--text); }
 .link { background: none; border: 0; padding: 10px 8px; color: var(--primary); border-radius: 8px; }
 .link:hover { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.place-note { margin: 4px 8px 0; font-size: 14px; color: var(--muted); }
+.place-recent { margin: 8px 8px 0; font-size: 12px; font-weight: 500; color: var(--muted); }
+.place-recent + ul { margin-top: 0; }
+.place-row { display: flex; align-items: center; }
 .place-here { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .menu { position: relative; }
 .menu-card {
@@ -106,6 +110,16 @@ input { font: inherit; color: inherit; }
 .menu-sources h2 { margin: 0 0 2px; font-size: 14px; font-weight: 500; color: var(--primary); }
 .menu-sources p { margin: 0; }
 .menu-sources a { color: var(--primary); text-decoration: none; }
+
+/* A narrow screen: the place's name needs the room most. */
+@media (max-width: 400px) {
+  .top .icon-button { width: 40px; }
+  .place-chip { gap: 4px; }
+  .place-chip .glyph:first-child { display: none; }
+}
+@media (max-width: 340px) {
+  .title { flex: 1 1 0; white-space: normal; font-size: 14px; line-height: 18px; }
+}
 
 /* The verdict: "Regen over 45 min" big, the detail under it. */
 .verdict { padding: 16px 0 0; }
@@ -184,7 +198,8 @@ input { font: inherit; color: inherit; }
 .legend-row span { width: 96px; flex: none; }
 .legend-bar { flex: 1; display: flex; height: 10px; border-radius: 5px; overflow: hidden; }
 .legend-bar i { flex: 1; }
-.legend-scale { display: flex; padding-left: 96px; font-size: 11px; color: var(--muted); }
+.legend-scale { display: flex; font-size: 11px; color: var(--muted); }
+.legend-scale b { width: 96px; flex: none; font-weight: inherit; }
 .legend-scale span { flex: 1; white-space: nowrap; }
 
 /* The radar preview: a small looping map with the frame's time; a tap opens the full map. */
@@ -235,6 +250,8 @@ input { font: inherit; color: inherit; }
 .map-sheet {
   position: absolute; left: 8px; right: 8px; bottom: 12px; max-width: 600px; margin: 0 auto; padding: 12px;
   border-radius: 24px; background: color-mix(in srgb, var(--card-high) 95%, transparent);
+  /* On a phone held sideways the card scrolls and leaves the buttons at the top free. */
+  max-height: calc(100% - 84px); overflow-y: auto;
 }
 .map-message { margin: 4px 0; font-size: 16px; }
 /* The wind map's timeline card (WindTimelineCard in the app). */
@@ -278,6 +295,9 @@ input { font: inherit; color: inherit; }
 .now-facts { display: flex; gap: 16px; margin-top: 6px; font-size: 14px; }
 .fact { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .now-facts .fact { gap: 4px; }
+/* In a day's details the word stands over its value; in a row before it. */
+.facts .fact { align-items: center; }
+.facts .fact-word { display: block; font-size: 11px; font-weight: 500; line-height: 14px; color: var(--muted); }
 .fact .glyph { color: var(--muted); }
 
 /* A section card: a muted title, then its content. */
@@ -304,6 +324,9 @@ input { font: inherit; color: inherit; }
 .day-min { width: 36px; text-align: right; color: var(--muted); }
 .day-max { width: 36px; font-weight: 600; }
 .temp-track { position: relative; width: 56px; height: 6px; margin: 0 8px; border-radius: 3px; background: var(--track); flex: none; }
+/* On a narrow screen the day's name matters more than the bar. */
+@media (max-width: 380px) { .temp-track { width: 32px; } }
+@media (max-width: 340px) { .temp-track { display: none; } .day-max { margin-left: 12px; } }
 .temp-track i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
 .day-more {
   display: grid; grid-template-rows: 0fr; opacity: 0;

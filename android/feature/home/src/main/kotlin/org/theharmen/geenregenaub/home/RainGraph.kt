@@ -210,9 +210,16 @@ fun RainGraph(
                     // A shaded gap is dry to its edges: the softening would let the showers run into it.
                     val ys = FloatArray(values.size) { i -> if (gaps.any { i in it }) size.height else size.height - soft[i] }
                     if (values.isNotEmpty() && ys.any { it < size.height }) {
+                        // The rain after a gap starts late in the gap's last step, not halfway the green.
+                        val points = xs.zip(ys).toMutableList()
+                        for (gap in gaps.sortedByDescending { it.last }) {
+                            if (gap.last < values.lastIndex) points.add(gap.last + 1, xs[gap.last] + 0.6f * step to size.height)
+                        }
+                        val lineXs = FloatArray(points.size) { points[it].first }
+                        val lineYs = FloatArray(points.size) { points[it].second }
                         val line = Path().apply {
-                            moveTo(xs[0], ys[0])
-                            for (seg in SmoothCurve.segments(xs, ys)) {
+                            moveTo(lineXs[0], lineYs[0])
+                            for (seg in SmoothCurve.segments(lineXs, lineYs)) {
                                 cubicTo(seg.c1x, seg.c1y, seg.c2x, seg.c2y, seg.x, seg.y)
                             }
                         }

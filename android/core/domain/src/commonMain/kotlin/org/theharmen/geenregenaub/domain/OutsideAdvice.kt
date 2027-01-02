@@ -32,6 +32,9 @@ data class OutsideAdvice(
         private val EXACT_WITHIN = 1.hours
         private const val DRIZZLE_BELOW = 1.0
 
+        /** Wet for as far as the radar sees. */
+        internal const val NO_GAP = "Voorlopig geen droog gaatje."
+
         /**
          * The advice for a forecast with rain in it; null when it is all dry (see [RainOutlook]) or
          * too short. [remaining] starts at the step that holds [now]. [weather] only decides whether
@@ -73,7 +76,7 @@ data class OutsideAdvice(
                         step = current.last,
                     )
                     later != null && !long -> OutsideAdvice(
-                        "Ga nu, of wacht tot ${at(remaining.timeOf(later.first))}.",
+                        "${if (exact) "Nog $left min droog" else "Ga nu"}, of wacht tot ${at(remaining.timeOf(later.first))}.",
                         isDry = true,
                         gaps = listOf(current, later),
                         step = later.first,
@@ -143,7 +146,7 @@ data class OutsideAdvice(
             return if (best > 0 && quarters[best] <= quarters.first() / 2) {
                 "Geen droog gaatje. Minst nat rond ${clock(f.timeOf(best + 1))}."
             } else {
-                "Voorlopig geen droog gaatje."
+                NO_GAP
             }
         }
 

@@ -47,7 +47,7 @@ data class HourWeather(
     val temperature: Double,
     val condition: WeatherCondition,
     val isDay: Boolean,
-    /** 0–100, or null when the model has no estimate for this hour. */
+    /** For the hour that starts at [time], as [precipitationMm]: 0–100, or null when the model has no estimate. */
     val precipitationProbability: Int?,
     val precipitationMm: Double?,
     val windSpeedKmh: Double?,

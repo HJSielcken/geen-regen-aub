@@ -5,8 +5,8 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
 /**
- * One hourly entry of the weather forecast, as far as the rain advice needs it. As Open-Meteo gives
- * them, [probability] and [mm] are about the hour *before* [time]; the rest holds at [time] itself.
+ * One hour of the weather forecast, as far as the rain advice needs it. [probability] and [mm] are
+ * about the hour that starts at [time] (the parsers see to that); the rest holds at [time] itself.
  */
 data class WeatherHour(
     val time: Instant,
@@ -39,6 +39,7 @@ object RainOutlook {
     const val SHOWN_PERCENT = 10
     private const val CHANCE_PERCENT = 30
     private const val LIKELY_PERCENT = 50
+    private const val VERY_LIKELY_PERCENT = 70
     private const val WET_MM = 0.1
 
     /** An older weather forecast is no basis for the coming hours. */
@@ -50,23 +51,40 @@ object RainOutlook {
      */
     fun of(weather: List<WeatherHour>, fetchedAt: Instant, now: Instant, radarUntil: Instant): List<OutlookHour>? {
         if (now - fetchedAt > MAX_AGE) return null
-        val first = Instant.fromEpochSeconds(now.epochSeconds / 3600 * 3600)
+        val first = startOfHour(now)
         val byTime = weather.associateBy { it.time }
-        val slots = (0 until HOURS).map { i ->
+        return (0 until HOURS).map { i ->
             val start = first + i.hours
-            val ending = byTime[start + 1.hours] ?: return null
+            val hour = byTime[start] ?: return null
+            // A model without any chances says nothing about staying dry.
+            val probability = hour.probability ?: return null
             val dry = start + 1.hours <= radarUntil
             OutlookHour(
                 start = start,
-                probability = if (dry) 0 else ending.probability ?: 0,
-                mm = if (dry) 0.0 else ending.mm ?: 0.0,
-                snow = ending.condition in SNOW,
+                probability = if (dry) 0 else probability,
+                mm = if (dry) 0.0 else hour.mm ?: 0.0,
+                snow = hour.condition in SNOW,
             )
         }
-        // A model without any chances says nothing about staying dry.
-        val known = (1..HOURS).count { byTime[first + it.hours]?.probability != null }
-        return slots.takeIf { known == HOURS }
     }
+
+    /**
+     * When it probably turns dry, for a radar that is wet to its end ([radarUntil]): the first of two
+     * hours in a row without a real chance of rain, within [HOURS]; null when there is none or
+     * [weather] is no basis for it.
+     */
+    fun dryFrom(weather: List<WeatherHour>, fetchedAt: Instant, now: Instant, radarUntil: Instant): Instant? {
+        if (now - fetchedAt > MAX_AGE) return null
+        val byTime = weather.associateBy { it.time }
+        fun isDry(start: Instant) = byTime[start]?.probability?.let { it < CHANCE_PERCENT } == true
+        val first = startOfHour(now)
+        return (1 until HOURS).map { first + it.hours }.firstOrNull { it >= radarUntil && isDry(it) && isDry(it + 1.hours) }
+    }
+
+    private fun startOfHour(at: Instant) = Instant.fromEpochSeconds(at.epochSeconds / 3600 * 3600)
+
+    /** "een uur of 6". */
+    internal fun aroundHour(hour: Int): String = "een uur of ${if (hour % 12 == 0) 12 else hour % 12}"
 
     /** How many of [hours] from now on stay dry: up to the first with a real chance of rain. */
     fun dryHours(hours: List<OutlookHour>): Int =
@@ -79,13 +97,14 @@ object RainOutlook {
         val what = if (wet.snow) "sneeuw" else "regen"
         // A wet spell builds up: its first hour alone would understate it.
         val from = dryHours(hours)
-        val likely = hours.subList(from, minOf(from + 3, hours.size)).any { it.probability >= LIKELY_PERCENT && it.mm >= WET_MM }
+        val likely = hours.subList(from, minOf(from + 3, hours.size)).any {
+            it.probability >= VERY_LIKELY_PERCENT || it.probability >= LIKELY_PERCENT && it.mm >= WET_MM
+        }
         val chance = if (likely) "waarschijnlijk" else "kans op"
         if (wet.start <= radarUntil) {
             return "Na ${clock(radarUntil)} $chance $what."
         }
-        val hour = hourOf(wet.start) % 12
-        return "Droog tot een uur of ${if (hour == 0) 12 else hour}, daarna $chance $what."
+        return "Droog tot ${aroundHour(hourOf(wet.start))}, daarna $chance $what."
     }
 
     /** Good drying weather for the next four hours: light, dry, not cold, not stormy, no fog. */

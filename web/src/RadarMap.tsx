@@ -2,7 +2,7 @@ import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 // MapLibre's worker as a bundled module chunk: Vite can't follow MapLibre's own worker URL.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { Timeline, mapBounds } from 'bridge';
+import { Timeline, mapBounds, mapLabel } from 'bridge';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type Place, type PrecipType, type RadarResponse, type WindResponse, radar, wind } from './api';
 import { clock } from './format';
@@ -153,13 +153,8 @@ function showImage(m: maplibregl.Map, id: string, url: string, coordinates: Corn
   }
 }
 
-/** "Nu", "Gemeten, 10 min geleden" or "Verwachting, over 25 min", as the app's frameLabel. */
-function frameLabel(data: RadarResponse, index: number): string {
-  const frame = data.frames[index];
-  const minutes = Math.round((Date.parse(frame.time) - Date.parse(data.issued_at)) / 60_000);
-  if (frame.kind === 'observed') return minutes === 0 ? 'Nu' : `Gemeten, ${-minutes} min geleden`;
-  return `Verwachting, over ${minutes} min`;
-}
+/** "Nu", "Gemeten, 10 min geleden" or "Verwachting, over 25 min", counted from now. */
+const frameLabel = ({ time, kind }: RadarResponse['frames'][number]) => mapLabel(Date.parse(time), kind === 'observed', Date.now());
 
 interface PlaceProps {
   lat: number;
@@ -199,7 +194,7 @@ export function RadarPreview({
         {data && frame ? (
           <>
             <strong>{clock(Date.parse(frame.time))}</strong>
-            <span>{frameLabel(data, index)}</span>
+            <span>{frameLabel(frame)}</span>
           </>
         ) : (
           <strong>{failed ? 'Radar niet beschikbaar' : 'Radar'}</strong>

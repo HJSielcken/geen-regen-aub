@@ -1,6 +1,8 @@
 // Talks to the relay (same origin; the sign-in cookie goes along), Open-Meteo and PDOK.
 // Shapes follow docs/api.md.
 
+import { placeName } from 'bridge';
+
 export class SignedOut extends Error {}
 export class OutsideNl extends Error {}
 
@@ -77,6 +79,7 @@ export interface Weather {
     temperature_2m: number[];
     weather_code: number[];
     is_day: number[];
+    /** About the hour that starts at [time], as is [precipitation]. */
     precipitation_probability: (number | null)[];
     precipitation: (number | null)[];
     wind_speed_10m: (number | null)[];
@@ -115,7 +118,12 @@ export async function weather(lat: number, lon: number): Promise<Weather> {
     '&timezone=auto&timeformat=unixtime&forecast_days=10&wind_speed_unit=kmh';
   const response = await fetch(`https://api.open-meteo.com/v1/forecast?${coordinates(lat, lon)}&${query}`);
   if (!response.ok) throw new Error(`Open-Meteo: ${response.status}`);
-  return { ...((await response.json()) as Omit<Weather, 'fetchedAt'>), fetchedAt: Date.now() };
+  const body = (await response.json()) as Omit<Weather, 'fetchedAt'>;
+  const h = body.hourly;
+  // Open-Meteo's rain is about the hour before each time; the page (and the app) show an hour by its start.
+  h.precipitation_probability = [...h.precipitation_probability.slice(1), null];
+  h.precipitation = [...h.precipitation.slice(1), null];
+  return { ...body, fetchedAt: Date.now() };
 }
 
 export interface AirQuality {
@@ -154,7 +162,7 @@ export async function searchPlaces(query: string): Promise<Place[]> {
   const body = (await response.json()) as { response: { docs: { weergavenaam: string; centroide_ll: string }[] } };
   return body.response.docs.flatMap((doc) => {
     const p = point(doc.centroide_ll);
-    return p ? [{ name: doc.weergavenaam, ...p }] : [];
+    return p ? [{ name: placeName(doc.weergavenaam), ...p }] : [];
   });
 }
 
@@ -163,7 +171,8 @@ export async function townAt(lat: number, lon: number): Promise<string | null> {
   const response = await fetch(`${PDOK}/reverse?lat=${lat}&lon=${lon}&type=woonplaats&rows=1&fl=weergavenaam`);
   if (!response.ok) return null;
   const body = (await response.json()) as { response: { docs: { weergavenaam: string }[] } };
-  return body.response.docs[0]?.weergavenaam ?? null;
+  const name = body.response.docs[0]?.weergavenaam;
+  return name?.split(',')[0] ?? null;
 }
 
 export interface WindResponse {
